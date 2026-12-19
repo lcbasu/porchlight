@@ -54,7 +54,7 @@
 <section class="scene title" id="s-title">
   <div class="tag">Twilio Voice AI Hackathon · Track 1: The Voice AI Agent</div>
   <h1 class="serif">Porchlight</h1>
-  <p>A warm daily check-in call for parents who live alone. June rings, listens, remembers, and tells the family how they really are.</p>
+  <p>A warm daily check-in call for parents who live alone, in English, Hindi or Spanish. If something's wrong, June rings the family and puts them on the line.</p>
 </section>
 
 <section class="scene light arch" id="s-arch">
@@ -64,7 +64,7 @@
   <div class="box" id="b3" style="left:930px;top:260px">Parent's phone<small>any phone, no app</small></div>
   <div class="box tw" id="b4" style="left:930px;top:560px">Conversation Relay<small>Deepgram STT · ElevenLabs TTS</small></div>
   <div class="box cf" id="b5" style="left:520px;top:560px">Durable Object<small>one per call · barge-in · red flags</small></div>
-  <div class="box fam" id="b6" style="left:110px;top:560px">D1 + family page<small>live checklist · summary</small></div>
+  <div class="box fam" id="b6" style="left:110px;top:560px">D1 + family page<small>live checklist · summary · bridge</small></div>
   <div class="box cf" id="b7" style="left:520px;top:850px">Workers AI<small>Llama 3.3 70B · 8B race</small></div>
   <div class="wire" id="w1"></div><div class="wire" id="w2"></div><div class="wire" id="w3"></div><div class="wire" id="w4"></div><div class="wire" id="w5"></div><div class="wire" id="w6"></div>
   <div class="wl" id="l1" style="left:930px;top:780px;width:760px">WebSocket: prompt · interrupt · dtmf → streamed text tokens</div>
@@ -73,10 +73,10 @@
 <section class="scene light care" id="s-care">
   <h2 class="serif">Kind, and careful</h2>
   <div class="phone" id="c1" style="left:160px;top:250px"><div class="who">Parent</div>"I slipped in the kitchen this morning."</div>
-  <div class="phone" id="c2" style="left:160px;top:470px"><div class="who">June, in 0.1 s, no model</div>"If you're hurt, or it's happening now, please hang up and <b>call 911</b> straight away. I'm marking this <b>urgent</b> for Asha."</div>
+  <div class="phone" id="c2" style="left:160px;top:470px"><div class="who">June, in 0.1 s, no model</div>"…please hang up and <b>call 911</b> straight away. I'm marking this <b>urgent</b> for Asha. <b>Shall I ring Asha right now</b> and put them on the line?"</div>
   <div class="banner" id="c3" style="left:960px;top:270px;width:800px">Red flag: mentioned a fall. Marked urgent while the call is still going.</div>
   <div class="banner" id="c4" style="left:960px;top:450px;width:800px;background:var(--warnbg);color:var(--warn)">Medicines missed 3 days running → urgent</div>
-  <div class="banner" id="c5" style="left:960px;top:630px;width:800px;background:#EEF2F9;color:var(--dusk)">Never medical advice. "Stop calling me" ends the daily calls.</div>
+  <div class="banner" id="c5" style="left:960px;top:630px;width:800px;background:#EEF2F9;color:var(--dusk)">Safety lines in English, Hindi and Spanish. Never medical advice.</div>
 </section>
 
 <section class="scene light mem" id="s-mem">

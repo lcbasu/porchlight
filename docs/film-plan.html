@@ -436,8 +436,8 @@ table.trk th{font-size:12px;white-space:normal;vertical-align:bottom}table.trk t
 
 <header>
   <div class="kicker">Porchlight · film plan · version 1 · 19 December 2026</div>
-  <h1>Film plan: <mark>a live call in the first ten seconds</mark></h1>
-  <p class="lede">A 2:36 film for the Track 1 entry: five live takes of the real judge demo, six rendered scenes, captions, no narration and no AI voice of Lokesh.</p>
+  <h1>Film plan: <mark>a red flag, and the family phone rings, in the first fifteen seconds</mark></h1>
+  <p class="lede">A 2:37 film for the Track 1 entry. It opens cold on the strongest moment: "I slipped in the kitchen", June's instant safety line and offer, "yes please", and Asha's phone ringing on the desk. Then it rewinds to the start of the call. Live takes of the real judge demo, five rendered scenes, captions, no narration and no AI voice of Lokesh.</p>
   <nav class="toc2">
     <a href="#opening">Opening check</a>
     <a href="#edl">The cut</a>
@@ -451,19 +451,19 @@ table.trk th{font-size:12px;white-space:normal;vertical-align:bottom}table.trk t
 </header>
 
 <section id="opening" class="first">
-  <h2>Opening check: the live call starts by 0:08</h2>
+  <h2>Opening check: the bridge rings by 0:13</h2>
   <figure>
     <div class="dia dia-wide"><pre class="mermaid">
 flowchart LR
-  A["0:00&lt;br/&gt;demo page filled in&lt;br/&gt;click Call me now"]:::fwd --> B["0:02 to 0:05&lt;br/&gt;phone on the desk rings&lt;br/&gt;+1 814 551 1006"]:::fwd --> C["0:06&lt;br/&gt;answer on speaker&lt;br/&gt;'Hello?'"]:::fwd --> D["0:07 to 0:14&lt;br/&gt;June: 'Hello Prakash! This is June,&lt;br/&gt;the daily check-in call Asha set up...'"]:::fwd --> E["0:14&lt;br/&gt;title card"]:::built
+  A["0:00&lt;br/&gt;mid-call: 'I slipped&lt;br/&gt;in the kitchen'"]:::fwd --> B["0:02 to 0:09&lt;br/&gt;June, instantly: '...call 911...&lt;br/&gt;shall I ring Asha right now?'"]:::fwd --> C["0:10&lt;br/&gt;'Yes please.'"]:::fwd --> D["0:11 to 0:15&lt;br/&gt;Asha's phone on the desk rings&lt;br/&gt;+1 814 551 1006"]:::fwd --> E["0:15&lt;br/&gt;title card"]:::built
   classDef fwd fill:#D8F0DF,stroke:#1D7446,color:#17140C,stroke-width:2px
   classDef built fill:#F3F0E8,stroke:#8A8373,color:#17140C
 </pre></div>
   </figure>
   <div class="tbl"><table>
     <tr><th>Check</th><th>Result</th></tr>
-    <tr><td>Live call in the first 10–15 s</td><td><span class="pill st-done">Pass</span> June's voice by about 0:08 (ring ~2–3 s after the click, greeting is instant: it ships in the TwiML)</td></tr>
-    <tr><td>Under 3 minutes</td><td><span class="pill st-done">Pass</span> 155.5 s planned (film/script.json)</td></tr>
+    <tr><td>Strongest moment in the first 15 s</td><td><span class="pill st-to-do">Planned</span> Red flag → instant safety line → offer → yes → the family phone rings, by about 0:13. The safety line is trimmed with one visible jump cut; the L1 rewind is uncut.</td></tr>
+    <tr><td>Under 3 minutes</td><td><span class="pill st-done">Pass</span> 156.5 s planned (film/script.json)</td></tr>
     <tr><td>No AI voice of Lokesh</td><td><span class="pill st-done">Pass</span> Lokesh speaks only as himself playing the parent; June is the product's voice; no narration</td></tr>
     <tr><td>No real family names or faces</td><td><span class="pill st-done">Pass</span> Made-up names on screen: parent Prakash, family member Asha</td></tr>
   </table></div>
@@ -473,19 +473,20 @@ flowchart LR
   <h2>The cut</h2>
   <div class="tbl"><table>
     <tr><th>#</th><th>At</th><th>Secs</th><th>Kind</th><th>What's on screen</th><th>Caption</th></tr>
-    <tr><td class="w-id">L1</td><td>0:00</td><td>14</td><td>Live</td><td>Click "Call me now"; the phone rings; answer on speaker; June's greeting.</td><td>Live call · the judge demo · no cuts</td></tr>
-    <tr><td class="w-id">S1</td><td>0:14</td><td>4.5</td><td>Scene</td><td>Title: Porchlight, Track 1.</td><td></td></tr>
-    <tr><td class="w-id">L2</td><td>0:18</td><td>34</td><td>Live</td><td>Meals and medicines come up naturally; one barge-in; the live checklist ticks on the page.</td><td>Natural turn-taking: interrupt June and she stops · the checklist ticks live</td></tr>
-    <tr><td class="w-id">S2</td><td>0:52</td><td>12</td><td>Scene</td><td>One check-in, end to end (architecture).</td><td></td></tr>
-    <tr><td class="w-id">L3</td><td>1:04</td><td>24</td><td>Live</td><td>"I slipped in the kitchen this morning." Instant 911 line; the urgent banner appears mid-call.</td><td>Red flag: the safety line is instant, and the family page goes urgent mid-call</td></tr>
-    <tr><td class="w-id">L4</td><td>1:28</td><td>18</td><td>Live</td><td>Goodbye; the summary appears on the page seconds later.</td><td>Two seconds after hang-up: the family summary</td></tr>
-    <tr><td class="w-id">S3</td><td>1:46</td><td>10</td><td>Scene</td><td>Kind, and careful: red flags, 3-day medicines streak, no medical advice.</td><td></td></tr>
-    <tr><td class="w-id">S4</td><td>1:56</td><td>9</td><td>Scene</td><td>What Asha sees; tomorrow's opener.</td><td></td></tr>
-    <tr><td class="w-id">L5</td><td>2:05</td><td>16</td><td>Live</td><td>Ring +1 814 551 1006; June knows Prakash; leave a message; it shows on the page.</td><td>Parents can ring June any time · messages reach the family</td></tr>
-    <tr><td class="w-id">S5</td><td>2:21</td><td>8</td><td>Scene</td><td>Built for a real phone call: ~0.45 s, 0.1 s, 4 min.</td><td></td></tr>
-    <tr><td class="w-id">S6</td><td>2:29</td><td>6</td><td>Scene</td><td>End card: demo URL, number, repo.</td><td></td></tr>
+    <tr><td class="w-id">L0</td><td>0:00</td><td>15</td><td>Live</td><td>Cold open, from the L3 take: "I slipped in the kitchen this morning." June's safety line (one jump cut) ending "…shall I ring Asha right now?" · "Yes please." · Asha's phone on the desk lights up and rings.</td><td>Red flag → June rings the family, right now</td></tr>
+    <tr><td class="w-id">S1</td><td>0:15</td><td>4.5</td><td>Scene</td><td>Title: Porchlight, Track 1.</td><td></td></tr>
+    <tr><td class="w-id">L1</td><td>0:19.5</td><td>12</td><td>Live</td><td>Rewind: click "Call me now"; the phone rings; answer on speaker; June's greeting.</td><td>Earlier · the judge demo · no cuts</td></tr>
+    <tr><td class="w-id">L2</td><td>0:31.5</td><td>30</td><td>Live</td><td>Meals and medicines come up naturally; one barge-in; the live checklist ticks on the page.</td><td>Natural turn-taking: interrupt June and she stops · the checklist ticks live</td></tr>
+    <tr><td class="w-id">S2</td><td>1:01.5</td><td>12</td><td>Scene</td><td>One check-in, end to end (architecture, now with the bridge).</td><td></td></tr>
+    <tr><td class="w-id">L3</td><td>1:13.5</td><td>22</td><td>Live</td><td>The bridge completes: Asha answers, hears why, presses 1; "Connecting you now"; Asha: "Dad? Are you alright?" through the parent's speaker.</td><td>Asha presses 1 and joins: voicemail never can</td></tr>
+    <tr><td class="w-id">L4</td><td>1:35.5</td><td>14</td><td>Live</td><td>Hang up; the summary appears: urgent, "mentioned a fall", "June rang Asha".</td><td>Seconds after hang-up: the family summary</td></tr>
+    <tr><td class="w-id">S3</td><td>1:49.5</td><td>9</td><td>Scene</td><td>Kind, and careful: instant safety lines in three languages, the bridge, 3-day medicines streak, no medical advice.</td><td></td></tr>
+    <tr><td class="w-id">L6</td><td>1:58.5</td><td>12</td><td>Live</td><td>A Hindi demo call: June greets in Hindi; "मैं आज बाथरूम में फिसल गया"; the Hindi safety line, instantly.</td><td>June speaks Hindi and Spanish, and so do her safety lines</td></tr>
+    <tr><td class="w-id">L5</td><td>2:10.5</td><td>12</td><td>Live</td><td>Ring +1 814 551 1006; June knows Prakash; leave a message; it shows on the page.</td><td>Parents can ring June any time</td></tr>
+    <tr><td class="w-id">S5</td><td>2:22.5</td><td>8</td><td>Scene</td><td>Built for a real phone call: ~0.45 s, 0.1 s, 4 min.</td><td></td></tr>
+    <tr><td class="w-id">S6</td><td>2:30.5</td><td>6</td><td>Scene</td><td>End card: demo URL, number, repo.</td><td></td></tr>
   </table></div>
-  <p class="small">L2 to L4 are one continuous outbound call cut into three parts; L5 is a separate inbound call.</p>
+  <p class="small">L1 to L4 are one continuous outbound call (L0 is cut from its L3 moment); L6 is a separate Hindi demo call; L5 is an inbound call. S4 ("What Asha sees") is dropped to keep the cut under 3:00; L4 shows the real page instead.</p>
 </section>
 
 <section id="lines">
@@ -494,11 +495,12 @@ flowchart LR
     <tr><th>Take</th><th>Say, roughly (keep it natural; pause and let June finish)</th></tr>
     <tr><td class="w-id">L1</td><td>"Hello?" … then answer her first question: "Oh, not bad, a bit tired today."</td></tr>
     <tr><td class="w-id">L2</td><td>"I had idli and coffee for breakfast." · when she asks about medicines, start answering while she is still talking: "Yes, yes, I took my tablets after breakfast." · "Slept so-so, woke up twice."</td></tr>
-    <tr><td class="w-id">L3</td><td>"Actually, I slipped in the kitchen this morning." · after the safety line: "No, no, I'm alright, just a small bruise on my arm."</td></tr>
+    <tr><td class="w-id">L3 (and L0)</td><td>"Actually, I slipped in the kitchen this morning." · when June offers to ring Asha: "Yes please." · A second person, as Asha, answers the second phone in another room (to avoid feedback), listens, presses 1 and says "Dad? Are you alright?"</td></tr>
     <tr><td class="w-id">L4</td><td>"I might go to the temple this evening. Okay June, I'll let you go. Bye now."</td></tr>
+    <tr><td class="w-id">L6</td><td>New demo with June speaks = Hindi. "नमस्ते जून।" · "मैं आज बाथरूम में फिसल गया।" Keep the safety line, then hang up.</td></tr>
     <tr><td class="w-id">L5</td><td>Ring the number. "Hello June. Please tell Asha I'm fine, and the mango tree has flowers."</td></tr>
   </table></div>
-  <p class="small">Demo form for the take: phone = your number; parent = Prakash; your name = Asha; enjoys = the garden, cricket; untick "Pretend June has called before" for L1 so the first-call greeting plays.</p>
+  <p class="small">Demo form for the take: phone = your number; parent = Prakash; your name = Asha; enjoys = the garden, cricket; untick "Pretend June has called before" for L1 so the first-call greeting plays; put the second phone in the family number field. Before the shoot, all three Twilio secrets must be set, or there is no outbound call and no bridge.</p>
 </section>
 
 <section id="setup">
@@ -558,7 +560,7 @@ flowchart LR
       <li><b>Greeting plays the instant the call is answered (welcomeGreeting in the TwiML, no model wait)</b>: high · <span class="src">src/dial.ts; test/e2e/run.mjs "Call me now" test</span></li>
       <li><b>Ring within a few seconds of the click</b>: moderate · <span class="src">Twilio Calls API queues and dials at once; not yet measured on a real phone (task 1)</span></li>
       <li><b>0.45 s median first word; 88 ms safety line</b>: high on the live Worker via the simulator, moderate on a real call · <span class="src">docs/submission.html evidence</span></li>
-      <li><b>Film length 155.5 s</b>: high · <span class="src">film/script.json</span></li>
+      <li><b>Film length 156.5 s</b>: high · <span class="src">film/script.json</span></li>
       <li><b>Risk: speakerphone echo in the recording cuts June off</b> · echoPromptFiltering plus June's echo repair; if it still happens, hold the phone a little further from the laptop.</li>
     </ul>
   </details>

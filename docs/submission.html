@@ -437,7 +437,7 @@ table.trk th{font-size:12px;white-space:normal;vertical-align:bottom}table.trk t
 <header>
   <div class="kicker">Porchlight · version 1 · 19 December 2026</div>
   <h1>Twilio Voice AI Hackathon, Track 1: <mark>a daily check-in call</mark> for parents who live alone</h1>
-  <p class="lede">The Devpost text, judge testing steps, how it's built, the cost caps and what's left before 25 January 2027, 5 pm PT. Nothing has been submitted.</p>
+  <p class="lede">The Devpost text, judge testing steps, how it's built, the cost caps and what's left before 25 January 2027, 5 pm PT. Nothing has been submitted. <b>Updated 19 Dec 2026:</b> signed-only personalisation (#2), the family bridge and Hindi and Spanish (#3) shipped. Outbound calls and the bridge need the three Twilio secrets.</p>
   <nav class="toc2">
     <a href="#method">Today → with Porchlight</a>
     <a href="#devpost">Devpost text</a>
@@ -508,7 +508,7 @@ flowchart LR
   <div class="tbl"><table>
     <tr><th>Field</th><th>Text</th></tr>
     <tr><td class="w-id">Title</td><td>Porchlight: a daily check-in call for parents who live alone</td></tr>
-    <tr><td class="w-id">Tagline (151 chars)</td><td>June calls your mum or dad every day, has a warm three-minute chat, remembers yesterday, and tells you how they really are. Red flags reach you at once.</td></tr>
+    <tr><td class="w-id">Tagline (150 chars)</td><td>June calls your mum or dad every day, in English, Hindi or Spanish. If something's wrong, she rings you right then and puts you on the line with them.</td></tr>
     <tr><td class="w-id">Track</td><td>Track 1: The Voice AI Agent</td></tr>
     <tr><td class="w-id">Demo</td><td><a href="https://porchlight.lokesh-4ec.workers.dev">porchlight.lokesh-4ec.workers.dev</a> · line <b>+1 814 551 1006</b></td></tr>
     <tr><td class="w-id">Repo</td><td><a href="https://github.com/lcbasu/porchlight">github.com/lcbasu/porchlight</a> (MIT)</td></tr>
@@ -520,12 +520,13 @@ flowchart LR
     <tr><th>Heading</th><th>Text</th></tr>
     <tr><td class="w-id">What it is</td><td>Porchlight is a daily check-in phone call for older parents who live alone. A son or daughter fills in a small web page: the parent's name, a time, how simply to speak, what to ask about (meals, medicines, sleep, mood, plans) and what the parent enjoys talking about. Every day at that time June, an automated voice, rings the parent's own phone and has a warm, unhurried two-to-four-minute chat. She covers the checklist naturally, between talk of roses and cricket, and remembers earlier calls: "Did the knee feel better after the walk?" Afterwards the family gets a short summary on a private page: each item OK, a concern, or not discussed, plus mood, the parent's own words, any message for them, and flags.</td></tr>
     <tr><td class="w-id">Who it's for</td><td>The millions of older people who live alone, and the families who live far away and worry. No app, no smartphone, no new habit for the parent: just their phone ringing at a familiar time. Parents can also ring June any time to chat or leave a message for the family.</td></tr>
-    <tr><td class="w-id">When something's wrong</td><td>If the parent mentions a fall, chest pain, trouble breathing or stroke signs, June answers at once with a fixed safety line (no model call, about 0.1 s): if you're hurt or it's happening now, hang up and call 911 (999 in the UK, 112 in India and Europe). The family page goes urgent while the call is still going. Patterns no single call shows are caught too: medicines missed three days running, or two unanswered calls in a row. June never gives medical advice; medical questions go to the doctor, the pharmacist, and the family.</td></tr>
-    <tr><td class="w-id">How it uses Twilio</td><td>Outbound: a Cloudflare Worker checks caps, reserves the call's worst-case cost and calls the Twilio Calls API with inline TwiML: &lt;Connect&gt;&lt;ConversationRelay&gt;, a personalised welcomeGreeting (so June speaks the instant the parent answers), TimeLimit=240 and signed status callbacks. Inbound: the number's voice webhook returns the same TwiML, recognising the parent by a salted hash of their number. Conversation Relay runs Deepgram speech-to-text and an ElevenLabs voice (slowed to 0.9 for older listeners) and streams over a WebSocket to a Durable Object, one per call, which streams Llama 3.3 70B tokens back. Interrupts keep only what the parent actually heard; echoPromptFiltering and our own echo repair stop a speakerphone from cutting June off.</td></tr>
+    <tr><td class="w-id">When something's wrong</td><td>If the parent mentions a fall, chest pain, trouble breathing or stroke signs, June answers at once with a fixed safety line (no model call, about 0.1 s): if you're hurt or it's happening now, hang up and call 911 (999 in the UK, 112 in India and Europe). The family page goes urgent while the call is still going. If the family left a number, the same line ends: "Would you like me to ring Asha right now and put them on the line with us?" On a yes, June phones Asha, who hears why and presses 1 to join, and the parent and Asha are talking within seconds. Patterns no single call shows are caught too: medicines missed three days running, or two unanswered calls in a row. June never gives medical advice; medical questions go to the doctor, the pharmacist, and the family.</td></tr>
+    <tr><td class="w-id">In their own language</td><td>A family picks English, Hindi or Spanish. June greets, chats and checks in in that language, with a native voice. Every safety line is written by hand in each language, so an emergency never depends on the model; India's Tele-MANAS line (14416) is in the Hindi distress line. The family's summary is always in English.</td></tr>
+    <tr><td class="w-id">How it uses Twilio</td><td>Outbound: a Cloudflare Worker checks caps, reserves the call's worst-case cost and calls the Twilio Calls API with inline TwiML: &lt;Connect&gt;&lt;ConversationRelay&gt;, a personalised welcomeGreeting (so June speaks the instant the parent answers), TimeLimit=240 and signed status callbacks. Inbound: the number's voice webhook returns the same TwiML, recognising the parent by a salted hash of their number. Conversation Relay runs Deepgram speech-to-text and an ElevenLabs voice (slowed to 0.9 for older listeners) and streams over a WebSocket to a Durable Object, one per call, which streams Llama 3.3 70B tokens back. Interrupts keep only what the parent actually heard; echoPromptFiltering and our own echo repair stop a speakerphone from cutting June off. Family bridge: a Calls API request rings the family with a &lt;Gather&gt; (press 1, so voicemail never joins), June ends the relay with handoffData, and &lt;Connect action&gt; moves the parent into a &lt;Conference&gt;. If nobody joins, a live-call update gives the parent a kind message instead of a wait. Languages: ConversationRelay language hi-IN or es-US with Twilio's default ElevenLabs voice and Deepgram nova-3 for each.</td></tr>
     <tr><td class="w-id">Real-time engineering</td><td>About 0.45 s median to June's first word on the live Worker. If the 70B model hasn't spoken in 1.5 s an 8B model races it, and after 1.1 s June says "Mm." so there's never dead air. Older callers get longer silences (9 s) before a gentle "Take your time, I'm still here." Pressing 0 makes June repeat herself. Progress is written to the database during the call, so the family page ticks off items live and a dropped call still leaves a summary.</td></tr>
-    <tr><td class="w-id">Responsible by design</td><td>June says she's an automated voice. "Stop calling me" ends daily calls. Phone numbers are stored AES-GCM encrypted; demo data is deleted after 24 hours. Memories are kept only if the parent actually said them (a grounding check drops anything the model made up). The judge demo is protected by a proof-of-work bot check, a country allow-list that refuses premium-rate and Caribbean ranges, a per-number cooldown, and daily call and cost caps.</td></tr>
-    <tr><td class="w-id">Tested</td><td>38 unit tests (Twilio's documented signature example, phone allow-list, red flags, summaries, proof-of-work) and 18 end-to-end tests that run whole calls against wrangler dev through a Conversation Relay simulator and a mock Twilio REST API: the judge demo, live checklist, memory on the next call, red flags, the medicines streak, barge-in, speakerphone echo, opt-out, silence, inbound messages, caps and the hard time limit. CI runs all of it on every pull request.</td></tr>
-    <tr><td class="w-id">What's next</td><td>More languages through Conversation Relay's language switching, a weekly email digest, carers and GPs as optional recipients, and a gentle medicine-reminder call.</td></tr>
+    <tr><td class="w-id">Responsible by design</td><td>June says she's an automated voice. "Stop calling me" ends daily calls, in all three languages. The parent's notes are used only for a call Twilio signed, so nobody can hear a parent's details by faking their number. Phone numbers (parent and family) are stored AES-GCM encrypted; demo data is deleted after 24 hours. Memories are kept only if the parent actually said them (a grounding check drops anything the model made up). The judge demo is protected by a proof-of-work bot check, a country allow-list that refuses premium-rate and Caribbean ranges, a per-number cooldown, and daily call and cost caps.</td></tr>
+    <tr><td class="w-id">Tested</td><td>62 unit tests (Twilio's documented signature example, phone allow-list, red flags in three languages, safety lines, summaries, proof-of-work, bridge TwiML) and 26 end-to-end tests that run whole calls against wrangler dev through a Conversation Relay simulator and a mock Twilio REST API: the judge demo, live checklist, memory, red flags, the family bridge (join, and no-answer rescue), Spanish and Hindi calls, the medicines streak, barge-in, speakerphone echo, opt-out, silence, inbound messages, caps, the hard time limit, and unsigned webhooks learning nothing. CI runs all of it on every pull request.</td></tr>
+    <tr><td class="w-id">What's next</td><td>More languages, a weekly email digest, carers and GPs as optional bridge contacts, and a gentle medicine-reminder call.</td></tr>
   </table></div>
 </section>
 
@@ -533,10 +534,10 @@ flowchart LR
   <h2>Testing instructions for judges</h2>
   <div class="tbl"><table>
     <tr><th>Step</th><th>Text</th></tr>
-    <tr><td class="w-id">1</td><td>Open <b>https://porchlight.lokesh-4ec.workers.dev</b>. Enter your own phone number with its country code (US and Canada; UK, India and most of Europe where enabled).</td></tr>
+    <tr><td class="w-id">1</td><td>Open <b>https://porchlight.lokesh-4ec.workers.dev</b>. Enter your own phone number with its country code (US and Canada; UK, India and most of Europe where enabled). If you have a second phone (or a friend nearby), add it as the family number to try the bridge. Pick Hindi or Spanish if you speak one.</td></tr>
     <tr><td class="w-id">2</td><td>Keep the made-up parent (Margaret) or change it, tick the consent box and click <b>Call me now</b>. Your phone rings from <b>+1 814 551 1006</b> within seconds.</td></tr>
     <tr><td class="w-id">3</td><td>Play the parent. Answer how you are, what you ate, whether you took your tablets. Talk over June mid-sentence: she stops and listens.</td></tr>
-    <tr><td class="w-id">4</td><td>Try the hard parts: say "I slipped in the kitchen this morning" (instant safety line, the page turns urgent mid-call), "I forgot my tablets again" with the missed-medicines box ticked (3-day streak alert), or "please stop calling me".</td></tr>
+    <tr><td class="w-id">4</td><td>Try the hard parts: say "I slipped in the kitchen this morning" (instant safety line, the page turns urgent mid-call; with a family number, say "yes" when June offers to ring them, then answer the second phone and press 1), "I forgot my tablets again" with the missed-medicines box ticked (3-day streak alert), or "please stop calling me".</td></tr>
     <tr><td class="w-id">5</td><td>Watch the page while you talk: the checklist ticks live, and the family summary appears a few seconds after you hang up.</td></tr>
     <tr><td class="w-id">6</td><td>Ring <b>+1 814 551 1006</b> from the same phone: June knows "Margaret" and takes a message for the family, which shows on the private page.</td></tr>
     <tr><td class="w-id">Limits</td><td>Each call ends by 4 minutes. 3 calls per number per day, 10 minutes apart; 20 demo calls a day in total (resets at midnight UTC). Demo data is deleted after 24 hours.</td></tr>
@@ -546,7 +547,7 @@ flowchart LR
 
 <section id="mock">
   <h2>The call, start to finish</h2>
-  <p class="small">Real transcript from the live Worker through the simulator, 19 December 2026 (inbound call from a made-up number with a check-in). Trimmed.</p>
+  <p class="small">Steps 1–3: real transcript from the live Worker through the simulator, 19 December 2026 (inbound call from a made-up number with a check-in), trimmed. Step 3b is the exact text the code speaks (src/lang.ts, src/dial.ts), checked by the e2e suite, not yet heard on a real phone.</p>
   <div class="mock">
     <div class="mk-flow">
       <div class="mk-step">
@@ -564,7 +565,13 @@ flowchart LR
       <div class="mk-step">
         <div class="mk-stephead"><span class="mk-stepn">3</span><span class="mk-stept">Red flag: instant, kind, clear</span></div>
         <p class="mk-where">Phone · fixed line in 88 ms, no model</p>
-        <div class="mk-mail"><div class="mk-from">June</div>Margaret, I'm worried about that. If you're hurt, or it's happening right now, please hang up and call 911 straight away. I'm marking this urgent for Priya now. Are you safe at the moment?<p class="mk-note">The family page shows "Red flag: mentioned a fall" while the call is still going.</p></div>
+        <div class="mk-mail"><div class="mk-from">June</div>Margaret, I'm worried about that. If you're hurt, or it's happening right now, please hang up and call 911 straight away. I'm marking this urgent for Priya now. Would you like me to ring Priya right now and put them on the line with us?<p class="mk-note">The family page shows "Red flag: mentioned a fall" while the call is still going. Without a family number the line ends "Are you safe at the moment?"</p></div>
+      </div>
+      <div class="mk-arrow">"Yes please."</div>
+      <div class="mk-step">
+        <div class="mk-stephead"><span class="mk-stepn">3b</span><span class="mk-stept">June rings Priya and patches her in</span></div>
+        <p class="mk-where">Parent's phone · then Priya's phone · Calls API + Conference</p>
+        <div class="mk-mail"><div class="mk-from">June, to Margaret</div>Right, I'm ringing Priya now. Stay on the line with me, you'll hear a short message while it connects.<div class="mk-from" style="margin-top:12px">June, to Priya</div>Hello Priya, this is June from Porchlight, calling about Margaret. On their check-in call just now they mentioned a fall, and they asked me to put you through. Press 1 to talk to Margaret now.<p class="mk-note">Priya presses 1 and joins the conference. If she doesn't, Margaret hears: "I couldn't reach Priya just now. It's marked urgent... If you're hurt, please call 911."</p></div>
       </div>
       <div class="mk-arrow">goodbye, then ~5 s</div>
       <div class="mk-step">
@@ -636,6 +643,7 @@ flowchart LR
     <tr><td>Inbound calls</td><td>8 a day, 4 per number, 4 min each</td><td><b>$2.51</b> (8 × 4 min × ~$0.0785)</td><td>MAX_INBOUND_DAY</td></tr>
     <tr><td>Call length</td><td>Twilio TimeLimit 240 s, plus the Worker's own goodbye at 228 s</td><td>bounded</td><td>src/dial.ts, src/session.ts</td></tr>
     <tr><td>Per number</td><td>3 calls a day, 10 minutes apart; 4 demo calls per IP a day</td><td>—</td><td>COOLDOWN_SECONDS, MAX_DEMO_PER_IP_DAY</td></tr>
+    <tr><td>Family bridge leg</td><td>Counts as an outbound call: same daily cap and worst-case reservation, TimeLimit 240 s</td><td>inside the $6.00</td><td>src/dial.ts placeBridge</td></tr>
     <tr><td>Unanswered calls</td><td>Reservation refunded on no-answer, busy, failed</td><td>$0</td><td>/twilio/status in src/index.ts</td></tr>
     <tr><td>Phone number</td><td>—</td><td>$1.15 a month</td><td>main's purchase</td></tr>
     <tr><td>Workers AI</td><td>3,500 neurons a day; 8B after 2,000</td><td>$0 (free allocation 10,000 a day per account)</td><td>~222 neurons per 7-turn call measured</td></tr>
@@ -740,7 +748,7 @@ flowchart LR
 <script>
 (function () {
   // Task tracker data. Statuses: To do, In progress, Needs your decision, Blocked, Done, Moved.
-  var UPDATED = "19 December 2026, 12:30 IST";
+  var UPDATED = "19 December 2026, 15:00 IST";
   var STAGES = [
     { k: "lokesh", label: "Lokesh (Twilio)" },
     { k: "main", label: "Main session" },
@@ -750,9 +758,9 @@ flowchart LR
   ];
   var STATUSES = ["To do", "In progress", "Needs your decision", "Blocked", "Done", "Moved"];
   var TASKS = [
-    { id: 1, s: "lokesh", st: "To do", size: "S", t: "Set the three Twilio secrets on the Worker",
+    { id: 1, s: "lokesh", st: "To do", size: "S", t: "URGENT: set the three Twilio secrets on the Worker",
       what: "TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM_NUMBER (+18145511006).",
-      why: "Outbound calls and webhook signature checks stay off, with a clear message on the page, until all three exist.",
+      why: "Until all three exist: the judge demo can't call out, the family bridge is off (June never offers it), and since 19 Dec an inbound call is treated as an unknown number (no parent notes) because nothing proves it came from Twilio.",
       how: "cd ~/Developer/porchlight; npx wrangler secret put TWILIO_ACCOUNT_SID (the AC… SID on the console home page); npx wrangler secret put TWILIO_AUTH_TOKEN (paste from the console); npx wrangler secret put TWILIO_FROM_NUMBER (+18145511006).",
       done: "curl https://porchlight.lokesh-4ec.workers.dev/api/status shows \"outbound\":true.", ref: "src/env.ts outboundMissing" },
     { id: 2, s: "main", st: "To do", size: "S", t: "Point +1 814 551 1006's Voice webhook at the Worker",
