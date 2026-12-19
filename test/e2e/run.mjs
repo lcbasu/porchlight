@@ -437,6 +437,10 @@ async function main() {
   await test("family bridge webhooks: unsigned refused; a normal end just hangs up", async () => {
     const unsigned = await fetch(`${base}/twilio/after?c=x`, { method: "POST", body: new URLSearchParams({}) });
     assert.equal(unsigned.status, 403);
+    for (const hook of ["after", "bridge", "hold", "status", "voice"]) {
+      const empty = await fetch(`${base}/twilio/${hook}`, { method: "POST" });
+      assert.equal(empty.status, 403, `${hook} with no body must be 403, not 500`);
+    }
     const normal = await twilioPost(`${base}/twilio/after?c=x`, { HandoffData: '{"reason":"goodbye"}' });
     assert.match(normal.text, /<Response><Hangup\/><\/Response>/);
     const forgedJoin = await fetch(`${base}/twilio/bridge?b=x`, {
