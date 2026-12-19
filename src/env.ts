@@ -33,6 +33,8 @@ export interface Env {
   MAX_OUTBOUND_DAY: string;
   OUTBOUND_BUDGET_CENTS: string;
   MAX_INBOUND_DAY: string;
+  /** Unsigned inbound calls a day (only while TWILIO_AUTH_TOKEN is unset; never personalised). */
+  MAX_INBOUND_UNVERIFIED_DAY?: string;
   MAX_CALLS_PER_NUMBER_DAY: string;
   COOLDOWN_SECONDS: string;
   MAX_DEMO_PER_IP_DAY: string;

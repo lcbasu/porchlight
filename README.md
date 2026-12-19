@@ -26,6 +26,13 @@ Cloudflare Workers, Durable Objects, D1 and Workers AI.
 | Proof-of-work bot check | `src/guard.ts` |
 | D1 schema | `migrations/0001_init.sql` |
 
+## Security
+
+- `/twilio/voice` and `/twilio/status` accept POST only. With `TWILIO_AUTH_TOKEN` set, a request without a valid `X-Twilio-Signature` gets a 403 before anything is read.
+- Until the token is set, an inbound call is always treated as an unknown number: no check-in lookup, no parent or family name, nothing written to a family's dashboard, and its own daily bucket (`MAX_INBOUND_UNVERIFIED_DAY`).
+- The per-number cap is checked before the shared bucket.
+- Dashboards are bearer links (18 random bytes, stored as a SHA-256). Phone numbers are sealed with `DATA_KEY`; lookups use `HMAC(HASH_SALT, number)`.
+
 ## Develop
 
 ```sh
@@ -37,7 +44,9 @@ npm run lint && npm test && npm run test:e2e
 ```
 
 The end-to-end suite boots `wrangler dev` with a mock model and a mock Twilio REST API, and plays
-whole calls (outbound demo, inbound, barge-in, echo, red flags, caps) through the simulator.
+whole calls (outbound demo, inbound, barge-in, echo, red flags, caps) through the simulator. It
+then restarts the same data without `TWILIO_AUTH_TOKEN` and checks that an unsigned call from a
+parent's number learns nothing about them.
 
 ## Deploy
 

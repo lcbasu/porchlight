@@ -85,9 +85,9 @@ function twilioCall(params, sid) {
 
 // ---------------------------------------------------------------- helpers
 
-async function boot() {
+async function boot(extra = [], { fresh = true } = {}) {
   const persist = path.join(root, ".wrangler", "e2e");
-  rmSync(persist, { recursive: true, force: true });
+  if (fresh) rmSync(persist, { recursive: true, force: true });
   const wr = path.join(root, "node_modules", ".bin", "wrangler");
   const env = { ...process.env, WRANGLER_HIDE_BANNER: "true", WRANGLER_SEND_METRICS: "false", CI: "1" };
   execFileSync(wr, ["d1", "migrations", "apply", "DB", "--local", "--env", "test", "--persist-to", persist], {
@@ -97,7 +97,17 @@ async function boot() {
   });
   server = spawn(
     wr,
-    ["dev", "--env", "test", "--port", String(port), "--persist-to", persist, "--show-interactive-dev-session=false"],
+    [
+      "dev",
+      "--env",
+      "test",
+      "--port",
+      String(port),
+      "--persist-to",
+      persist,
+      "--show-interactive-dev-session=false",
+      ...extra,
+    ],
     { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] },
   );
   let log = "";
@@ -543,6 +553,56 @@ async function main() {
     assert.equal(del.deleted, true);
     assert.equal((await dash(a.dash)).status, 404);
   });
+
+  await test("Twilio webhooks are POST only", async () => {
+    for (const p of ["/twilio/voice?From=%2B14155550100", "/twilio/status?c=x"]) {
+      const r = await fetch(`${base}${p}`);
+      assert.equal(r.status, 405, p);
+      assert.equal(r.headers.get("allow"), "POST");
+    }
+  });
+
+  // ------------------------------------------------------------ before the auth token is set
+  // Same data (Margaret's check-in and calls), restarted the way production runs today:
+  // no TWILIO_AUTH_TOKEN, so no request can prove it came from Twilio.
+  if (!process.env.E2E_BASE) {
+    server.kill("SIGTERM");
+    await new Promise((r) => server.once("exit", r));
+    await boot(["--var", "TWILIO_AUTH_TOKEN:"], { fresh: false });
+
+    await test("no auth token: an unsigned call from a parent's number gets no personal data", async () => {
+      const before = (await dash(memo.dash)).calls.length;
+      const call = await dial(base, { from: num(5) }); // Margaret's number, unsigned
+      assert.match(call.greeting, /won't keep any notes/);
+      assert.doesNotMatch(call.twiml, /Margaret|Priya|roses/); // the generic hints do list "garden"
+      const r = await call.ask("hello june it's margaret, what did i tell you yesterday");
+      assert.doesNotMatch(r.text, /garden|roses|Priya/);
+      call.hangup();
+      await call.waitClosed();
+      await sleep(800);
+      const after = await dash(memo.dash);
+      assert.equal(after.calls.length, before, "nothing may land on the family's dashboard");
+    });
+
+    await test("no auth token: outbound is off, status callbacks refused, unsigned calls have their own cap", async () => {
+      const s = await getJson("/api/status");
+      assert.equal(s.outbound, false);
+      const forged = await fetch(`${base}/twilio/status?c=x`, {
+        method: "POST",
+        body: new URLSearchParams({ CallStatus: "completed" }),
+      });
+      assert.equal(forged.status, 403);
+      // MAX_INBOUND_UNVERIFIED_DAY=3 in the test env; the call above was the first.
+      for (const n of [92, 93]) {
+        const c = await dial(base, { from: num(n) });
+        assert.ok(!c.rejected, `call from ${n} should be admitted`);
+        c.hangup();
+      }
+      const fourth = await dial(base, { from: num(94) });
+      assert.equal(fourth.rejected, true);
+      assert.match(fourth.say, /very busy today/);
+    });
+  }
 
   const failed = results.filter((r) => !r.ok);
   const s = [...ttfts].sort((a, b) => a - b);
