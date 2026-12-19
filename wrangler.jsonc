@@ -1,0 +1,102 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "porchlight",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+  "observability": { "enabled": true },
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "porchlight",
+      "database_id": "01735cd7-9b27-43bb-9732-bdf553556a0c",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "CALLS", "class_name": "CheckinSession" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CheckinSession"] }],
+  // Scheduled family check-ins and the daily purge of demo data.
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": {
+    "MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "FALLBACK_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+    "SUMMARY_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "TTS_PROVIDER": "ElevenLabs",
+    // ElevenLabs "Matilda" (warm, friendly), speed 0.9 for older listeners, stability 0.7, similarity 0.8.
+    // Format per twilio.com/docs/voice/conversationrelay/voice-configuration: voiceId-speed_stability_similarity.
+    "VOICE": "XrExE9yKIg1WjnnlVkGX-0.9_0.7_0.8",
+    "LANGUAGE": "en-US",
+    "PHONE_NUMBER": "+1 814 551 1006",
+    "PUBLIC_BASE": "https://porchlight.lokesh-4ec.workers.dev",
+    // Caps. Worst case a day: 20 outbound calls within a $6.00 cost reservation, plus 8 inbound calls.
+    "MAX_OUTBOUND_DAY": "20",
+    "OUTBOUND_BUDGET_CENTS": "600",
+    "MAX_INBOUND_DAY": "8",
+    "MAX_CALLS_PER_NUMBER_DAY": "3",
+    "COOLDOWN_SECONDS": "600",
+    "MAX_DEMO_PER_IP_DAY": "4",
+    "MAX_ACTIVE_FAMILY": "10",
+    // Workers AI free allocation is 10,000 neurons a day per account, shared with merrow-rock.
+    "NEURON_BUDGET": "3500",
+    "NEURON_SOFT_BUDGET": "2000",
+    "SILENCE_MS": "9000",
+    "WRAP_SECONDS": "170",
+    "HARD_MAX_CALL_SECONDS": "240",
+    "RING_SECONDS": "25",
+    "POW_BITS": "16",
+    "POW_MIN_MS": "3000"
+  },
+  "env": {
+    // End-to-end tests and CI: mock model, mocked Twilio REST, fast timers.
+    "test": {
+      "name": "porchlight-test",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "porchlight-test",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [{ "name": "CALLS", "class_name": "CheckinSession" }]
+      },
+      "vars": {
+        "LLM_MODE": "mock",
+        "MOCK_TOKEN_MS": "30",
+        "MODEL": "mock",
+        "FALLBACK_MODEL": "mock",
+        "SUMMARY_MODEL": "mock",
+        "TTS_PROVIDER": "ElevenLabs",
+        "VOICE": "XrExE9yKIg1WjnnlVkGX-0.9_0.7_0.8",
+        "LANGUAGE": "en-US",
+        "PHONE_NUMBER": "+1 814 551 1006",
+        "PUBLIC_BASE": "http://localhost:8788",
+        "TWILIO_API_BASE": "http://127.0.0.1:8799",
+        "MAX_OUTBOUND_DAY": "40",
+        "OUTBOUND_BUDGET_CENTS": "2000",
+        "MAX_INBOUND_DAY": "8",
+        "MAX_CALLS_PER_NUMBER_DAY": "3",
+        "COOLDOWN_SECONDS": "2",
+        "MAX_DEMO_PER_IP_DAY": "50",
+        "MAX_ACTIVE_FAMILY": "10",
+        "NEURON_BUDGET": "3500",
+        "NEURON_SOFT_BUDGET": "2000",
+        "SILENCE_MS": "1200",
+        "WRAP_SECONDS": "170",
+        "HARD_MAX_CALL_SECONDS": "36",
+        "RING_SECONDS": "25",
+        "POW_BITS": "6",
+        "POW_MIN_MS": "50",
+        "WS_SECRET": "test-only-ws-secret",
+        "HASH_SALT": "test-only-salt",
+        "DATA_KEY": "test-only-data-key",
+        "TWILIO_ACCOUNT_SID": "ACtest00000000000000000000000000",
+        "TWILIO_AUTH_TOKEN": "test-only-auth-token",
+        "TWILIO_FROM_NUMBER": "+18145511006"
+      }
+    }
+  }
+}
