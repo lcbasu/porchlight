@@ -1,0 +1,568 @@
+// Worker entry. Pages for families and judges, a small JSON API, the Twilio webhooks
+// (inbound voice, outbound status), the Conversation Relay WebSocket, and a cron that places
+// scheduled check-ins and purges demo data.
+
+import { ITEM_KEYS, type ItemKey, isItemKey, type Summary } from "./care";
+import { phoneKey, randomToken, seal, sha256Hex } from "./crypto";
+import { idleMessage, placeCall, toProfile } from "./dial";
+import { coreMissing, type Env, num, outboundMissing } from "./env";
+import { makeChallenge, verifyPow } from "./guard";
+import { dashboardPage, homePage, setupPage } from "./pages";
+import { greeting, HINTS, LINES } from "./persona";
+import { checkPhone } from "./phone";
+import { isDue, localClock } from "./schedule";
+import {
+  bump,
+  type CallRow,
+  type Checkin,
+  callsFor,
+  checkinByDash,
+  checkinByPhone,
+  claimChallenge,
+  countActiveFamily,
+  countPriorCalls,
+  deleteCheckin,
+  familyCheckins,
+  getCall,
+  insertCall,
+  insertCheckin,
+  markScheduled,
+  neuronsToday,
+  purge,
+  setActive,
+  setCallStatus,
+  utcDay,
+  writeSummary,
+} from "./store";
+import { relayTwiml, sayTwiml, signWsToken, validTwilioRequest, verifyWsToken } from "./twilio";
+
+export { CheckinSession } from "./session";
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    const p = url.pathname;
+    const m = request.method;
+    try {
+      if (p === "/" && m === "GET") return html(homePage(env));
+      if (p === "/setup" && m === "GET") return html(setupPage(env));
+      if (p.startsWith("/d/") && m === "GET") return html(dashboardPage(env));
+      if (p === "/health") return Response.json({ ok: true, model: env.MODEL, mode: env.LLM_MODE ?? "live" });
+      if (p === "/api/status" && m === "GET") return status(env);
+      if (p === "/api/challenge" && m === "GET") return challenge(env);
+      if (p === "/api/demo" && m === "POST") return createDemo(request, env, url);
+      if (p === "/api/checkins" && m === "POST") return createFamily(request, env);
+      const d = /^\/api\/d\/([\w-]{16,40})(?:\/(call|pause|resume))?$/.exec(p);
+      if (d?.[1]) return dash(request, env, url, d[1], d[2] ?? null);
+      if (p === "/twilio/voice" && m === "POST") return inbound(request, env, url);
+      if (p === "/twilio/status" && m === "POST") return callStatus(request, env, url, ctx);
+      if (p === "/ws") return ws(request, env, url);
+      return new Response("Not found", { status: 404 });
+    } catch (err) {
+      console.error(JSON.stringify({ ev: "unhandled", path: p, error: String(err) }));
+      return Response.json(
+        { ok: false, error: "Something went wrong on our side. Please try again." },
+        { status: 500 },
+      );
+    }
+  },
+
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runSchedule(env, Date.now()));
+  },
+} satisfies ExportedHandler<Env>;
+
+// ---------------------------------------------------------------- helpers
+
+function html(body: string): Response {
+  return new Response(body, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy":
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+function xml(body: string, code = 200): Response {
+  return new Response(body, { status: code, headers: { "content-type": "text/xml; charset=utf-8" } });
+}
+
+function fail(status: number, error: string, extra: Record<string, unknown> = {}): Response {
+  return Response.json({ ok: false, error, ...extra }, { status });
+}
+
+async function formParams(request: Request): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const form = await request.formData();
+  for (const [k, v] of form.entries()) if (typeof v === "string") out[k] = v;
+  return out;
+}
+
+function clean(v: unknown, max: number): string {
+  return typeof v === "string"
+    ? v
+        .replace(/[^\P{Cc}]|[<>{}[\]\\]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, max)
+    : "";
+}
+
+function cleanName(v: unknown): string {
+  const s = clean(v, 30);
+  return /^[\p{L}][\p{L}' .-]{0,29}$/u.test(s) ? s : "";
+}
+
+// ---------------------------------------------------------------- API
+
+function status(env: Env): Response {
+  const missing = outboundMissing(env);
+  return Response.json({
+    outbound: missing.length === 0 && coreMissing(env).length === 0,
+    message: missing.length ? idleMessage(env) : null,
+    phone: env.PHONE_NUMBER ?? null,
+    powBits: num(env.POW_BITS, 16),
+  });
+}
+
+async function challenge(env: Env): Promise<Response> {
+  if (!env.WS_SECRET) return fail(503, "Not configured.");
+  const c = await makeChallenge(env.WS_SECRET, num(env.POW_BITS, 16), Date.now());
+  return Response.json({ challenge: c }, { headers: { "cache-control": "no-store" } });
+}
+
+interface FormIn {
+  phone?: unknown;
+  parentName?: unknown;
+  familyName?: unknown;
+  level?: unknown;
+  checklist?: unknown;
+  enjoys?: unknown;
+  opener?: unknown;
+  notes?: unknown;
+  pretendHistory?: unknown;
+  missedMeds?: unknown;
+  consent?: unknown;
+  website?: unknown;
+  challenge?: unknown;
+  solution?: unknown;
+  callTime?: unknown;
+  tz?: unknown;
+}
+
+type Parsed =
+  | {
+      ok: true;
+      e164: string;
+      iso: string;
+      parentName: string;
+      familyName: string;
+      level: "simple" | "everyday";
+      checklist: ItemKey[];
+      enjoys: string[];
+      opener: string | null;
+      notes: string | null;
+    }
+  | { ok: false; error: string; field?: string };
+
+function parseForm(b: FormIn): Parsed {
+  const phone = checkPhone(typeof b.phone === "string" ? b.phone : "");
+  if (!phone.ok) return { ok: false, error: phone.reason, field: "phone" };
+  const parentName = cleanName(b.parentName);
+  if (!parentName) return { ok: false, error: "Add the parent's first name (letters only).", field: "parentName" };
+  const familyName = cleanName(b.familyName);
+  if (!familyName) return { ok: false, error: "Add your first name (letters only).", field: "familyName" };
+  const checklist = Array.isArray(b.checklist) ? (b.checklist.filter(isItemKey) as ItemKey[]) : [];
+  if (!checklist.length) return { ok: false, error: "Pick at least one thing to ask about.", field: "checklist" };
+  const enjoys = clean(b.enjoys, 160)
+    .split(/,|;| and /)
+    .map((x) => x.trim())
+    .filter((x) => x.length > 1)
+    .slice(0, 4);
+  let opener = clean(b.opener, 140) || null;
+  if (opener && !/[?]$/.test(opener)) opener = `${opener.replace(/[.!]+$/, "")}?`;
+  return {
+    ok: true,
+    e164: phone.e164,
+    iso: phone.country.iso,
+    parentName,
+    familyName,
+    level: b.level === "simple" ? "simple" : "everyday",
+    checklist: ITEM_KEYS.filter((k) => checklist.includes(k)),
+    enjoys,
+    opener,
+    notes: clean(b.notes, 200) || null,
+  };
+}
+
+/** Honeypot, consent, then the proof-of-work (single use). */
+async function botCheck(env: Env, b: FormIn, now: number): Promise<string | null> {
+  if (typeof b.website === "string" && b.website.trim()) return "Bot check failed.";
+  if (b.consent !== true) return "Please confirm the number is yours (or you have permission) to receive the call.";
+  if (!env.WS_SECRET) return "Not configured.";
+  const r = await verifyPow(env.WS_SECRET, String(b.challenge ?? ""), String(b.solution ?? ""), {
+    bits: num(env.POW_BITS, 16),
+    minMs: num(env.POW_MIN_MS, 3000),
+    maxMs: 30 * 60 * 1000,
+    now,
+  });
+  if (!r.ok) {
+    console.warn(JSON.stringify({ ev: "bot_check", ok: false, reason: r.reason }));
+    return r.reason === "too fast"
+      ? "That was very quick. Please wait a moment and try again."
+      : "Bot check failed. Reload the page and try again.";
+  }
+  if (!(await claimChallenge(env.DB, r.nonce, now)))
+    return "That form was already used. Reload the page and try again.";
+  return null;
+}
+
+async function newCheckin(
+  env: Env,
+  f: Extract<Parsed, { ok: true }>,
+  kind: "demo" | "family",
+  now: number,
+  extra: { callTime?: string | null; tz?: string | null },
+): Promise<{ checkin: Checkin; token: string }> {
+  const token = randomToken(18);
+  const checkin: Checkin = {
+    id: randomToken(12),
+    kind,
+    phoneEnc: await seal(env.DATA_KEY as string, f.e164),
+    phoneKey: await phoneKey(env.HASH_SALT as string, f.e164),
+    phoneHint: f.e164.slice(-2),
+    country: f.iso,
+    parentName: f.parentName,
+    familyName: f.familyName,
+    level: f.level,
+    checklist: f.checklist,
+    enjoys: f.enjoys,
+    notes: f.notes,
+    opener: f.opener,
+    memory: [],
+    callTime: extra.callTime ?? null,
+    tz: extra.tz ?? null,
+    active: true,
+    lastScheduledDay: null,
+    createdAt: now,
+    expiresAt: kind === "demo" ? now + 24 * 3600 * 1000 : null,
+  };
+  await insertCheckin(env.DB, checkin, await sha256Hex(token));
+  return { checkin, token };
+}
+
+/** Made-up earlier calls so a judge's very first call already shows memory and the medicines streak. */
+async function seedHistory(env: Env, c: Checkin, missedMeds: boolean, now: number): Promise<void> {
+  for (const daysAgo of [2, 1]) {
+    const items: Summary["items"] = {};
+    for (const k of c.checklist) items[k] = { status: "ok", note: "Sample: all fine." };
+    if (missedMeds && c.checklist.includes("medicines")) {
+      items.medicines = { status: "concern", note: "Sample: forgot the evening tablets." };
+    }
+    const summary: Summary = {
+      headline: "Sample earlier call, made up for the demo",
+      items,
+      mood: { label: "good", note: "Sample" },
+      quotes: [],
+      flags: [],
+      message: null,
+      followUps: [],
+      opener: null,
+      urgent: false,
+      source: "sample",
+    };
+    const at = now - daysAgo * 86_400_000;
+    await insertCall(env.DB, {
+      id: randomToken(16),
+      checkinId: c.id,
+      direction: "outbound",
+      phoneKey: c.phoneKey,
+      status: "completed",
+      createdAt: at,
+      endedAt: at + 150_000,
+      seconds: 150,
+      sample: true,
+      summary,
+    });
+  }
+}
+
+async function readJson(request: Request): Promise<FormIn | null> {
+  if (!(request.headers.get("content-type") ?? "").includes("application/json")) return null;
+  const text = await request.text();
+  if (text.length > 4000) return null;
+  try {
+    return JSON.parse(text) as FormIn;
+  } catch {
+    return null;
+  }
+}
+
+async function ipKey(env: Env, request: Request): Promise<string> {
+  const ip = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-real-ip") ?? "local";
+  return (await sha256Hex(`${env.HASH_SALT}:ip:${ip}`)).slice(0, 24);
+}
+
+async function createDemo(request: Request, env: Env, url: URL): Promise<Response> {
+  const now = Date.now();
+  if (coreMissing(env).length) return fail(503, "Not configured.");
+  if (outboundMissing(env).length) return fail(503, idleMessage(env), { code: "outbound_off" });
+  const b = await readJson(request);
+  if (!b) return fail(400, "Bad request.");
+  const f = parseForm(b);
+  if (!f.ok) return fail(400, f.error, { field: f.field });
+  const bot = await botCheck(env, b, now);
+  if (bot) return fail(400, bot);
+  const { checkin, token } = await newCheckin(env, f, "demo", now, {});
+  if (b.pretendHistory === true) await seedHistory(env, checkin, b.missedMeds === true, now);
+  const r = await placeCall(env, checkin, url.origin, now, { ipKey: await ipKey(env, request) });
+  if (!r.ok) {
+    await deleteCheckin(env.DB, checkin.id);
+    return fail(r.status, r.error, { code: r.code });
+  }
+  return Response.json({ ok: true, dash: token, callId: r.callId });
+}
+
+async function createFamily(request: Request, env: Env): Promise<Response> {
+  const now = Date.now();
+  if (coreMissing(env).length) return fail(503, "Not configured.");
+  const b = await readJson(request);
+  if (!b) return fail(400, "Bad request.");
+  const f = parseForm(b);
+  if (!f.ok) return fail(400, f.error, { field: f.field });
+  const callTime = typeof b.callTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(b.callTime) ? b.callTime : null;
+  if (!callTime) return fail(400, "Pick a time for the daily call.", { field: "callTime" });
+  const tz = typeof b.tz === "string" && validTz(b.tz) ? b.tz : null;
+  if (!tz) return fail(400, "Pick the parent's time zone.", { field: "tz" });
+  const bot = await botCheck(env, b, now);
+  if (bot) return fail(400, bot);
+  if ((await countActiveFamily(env.DB)) >= num(env.MAX_ACTIVE_FAMILY, 10)) {
+    return fail(503, "Porchlight is full during the pilot. Please try the demo instead.");
+  }
+  const pk = await phoneKey(env.HASH_SALT as string, f.e164);
+  const existing = await checkinByPhone(env.DB, pk);
+  if (existing?.kind === "family" && existing.active) {
+    return fail(409, "That number already has a daily check-in. Use its dashboard link.");
+  }
+  const { token } = await newCheckin(env, f, "family", now, { callTime, tz });
+  return Response.json({ ok: true, dash: token });
+}
+
+function validTz(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+    return /^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(tz);
+  } catch {
+    return false;
+  }
+}
+
+function parseJson<T>(s: string | null): T | null {
+  if (!s) return null;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return null;
+  }
+}
+
+function publicCall(r: CallRow) {
+  return {
+    id: r.id,
+    direction: r.direction,
+    status: r.status,
+    createdAt: r.created_at,
+    endedAt: r.ended_at,
+    seconds: r.seconds,
+    urgent: r.urgent === 1,
+    sample: r.sample === 1,
+    live: parseJson(r.live),
+    summary: parseJson(r.summary),
+  };
+}
+
+async function dash(request: Request, env: Env, url: URL, token: string, action: string | null): Promise<Response> {
+  const c = await checkinByDash(env.DB, await sha256Hex(token));
+  if (!c) return fail(404, "This dashboard link isn't valid, or the demo data was deleted after 24 hours.");
+  const now = Date.now();
+  if (request.method === "DELETE" && !action) {
+    await deleteCheckin(env.DB, c.id);
+    return Response.json({ ok: true, deleted: true });
+  }
+  if (request.method === "POST" && action === "call") {
+    if (!c.active) return fail(400, "Daily calls are paused. Resume them first.");
+    const r = await placeCall(env, c, url.origin, now, { ipKey: await ipKey(env, request) });
+    return r.ok ? Response.json({ ok: true, callId: r.callId }) : fail(r.status, r.error, { code: r.code });
+  }
+  if (request.method === "POST" && (action === "pause" || action === "resume")) {
+    await setActive(env.DB, c.id, action === "resume");
+    return Response.json({ ok: true });
+  }
+  if (request.method !== "GET" || action) return new Response(null, { status: 405 });
+  const calls = await callsFor(env.DB, c.id, 20);
+  return Response.json(
+    {
+      ok: true,
+      checkin: {
+        kind: c.kind,
+        parentName: c.parentName,
+        familyName: c.familyName,
+        level: c.level,
+        checklist: c.checklist,
+        enjoys: c.enjoys,
+        opener: c.opener,
+        memory: c.memory,
+        callTime: c.callTime,
+        tz: c.tz,
+        active: c.active,
+        phoneHint: c.phoneHint,
+        country: c.country,
+        expiresAt: c.expiresAt,
+      },
+      calls: calls.map(publicCall),
+      outbound: outboundMissing(env).length === 0,
+      phone: env.PHONE_NUMBER ?? null,
+    },
+    { headers: { "cache-control": "no-store" } },
+  );
+}
+
+// ---------------------------------------------------------------- Twilio
+
+async function signed(request: Request, env: Env, params: Record<string, string>): Promise<boolean> {
+  if (!env.TWILIO_AUTH_TOKEN) return false;
+  return validTwilioRequest(env.TWILIO_AUTH_TOKEN, request.url, params, request.headers.get("X-Twilio-Signature"));
+}
+
+/** A parent (or anyone) rings the line. */
+async function inbound(request: Request, env: Env, url: URL): Promise<Response> {
+  if (coreMissing(env).length) return xml(sayTwiml(LINES.notConfigured));
+  const params = await formParams(request);
+  // Signatures are enforced once the auth token is set (it must be, for outbound too).
+  if (env.TWILIO_AUTH_TOKEN && !(await signed(request, env, params))) {
+    return new Response("invalid signature", { status: 403 });
+  }
+  const now = Date.now();
+  const day = utcDay(now);
+  const from = params.From ?? "";
+  const valid = /^\+\d{7,15}$/.test(from);
+  const key = valid ? await phoneKey(env.HASH_SALT as string, from) : null;
+  if ((await neuronsToday(env.DB, now)) >= num(env.NEURON_BUDGET, 4000)) return xml(sayTwiml(LINES.closed));
+  if ((await bump(env.DB, day, "in", 1)) > num(env.MAX_INBOUND_DAY, 8)) return xml(sayTwiml(LINES.closed));
+  if (key && (await bump(env.DB, day, `in:${key}`, 1)) > num(env.MAX_CALLS_PER_NUMBER_DAY, 3) + 1) {
+    return xml(sayTwiml(LINES.numberCap));
+  }
+  const c = key ? await checkinByPhone(env.DB, key) : null;
+  const callId = randomToken(16);
+  await insertCall(env.DB, {
+    id: callId,
+    checkinId: c?.id ?? null,
+    direction: "inbound",
+    phoneKey: key,
+    callSid: params.CallSid ?? null,
+    status: "in-progress",
+    createdAt: now,
+  });
+  const profile = c ? toProfile(c, await countPriorCalls(env.DB, c.id, callId)) : null;
+  const token = await signWsToken(env.WS_SECRET as string, {
+    c: callId,
+    k: c?.id ?? null,
+    d: "in",
+    e: Math.floor(now / 1000) + 120,
+  });
+  const scheme = url.protocol === "http:" ? "ws" : "wss";
+  return xml(
+    relayTwiml({
+      wsUrl: `${scheme}://${url.host}/ws?t=${token}`,
+      greeting: greeting(profile, "in"),
+      ttsProvider: env.TTS_PROVIDER,
+      voice: env.VOICE,
+      language: env.LANGUAGE,
+      hints: c ? `${HINTS}, ${c.parentName}, ${c.familyName}` : HINTS,
+    }),
+  );
+}
+
+/** Outbound call progress from Twilio's StatusCallback. Settles the cost reservation. */
+async function callStatus(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
+  const params = await formParams(request);
+  if (!(await signed(request, env, params))) return new Response("invalid signature", { status: 403 });
+  const id = url.searchParams.get("c") ?? "";
+  const row = await getCall(env.DB, id);
+  if (!row) return new Response(null, { status: 204 });
+  const now = Date.now();
+  const st = params.CallStatus ?? "";
+  const duration = params.CallDuration ? Number(params.CallDuration) : null;
+  await setCallStatus(env.DB, id, st, now, Number.isFinite(duration) ? duration : null);
+  const final = ["completed", "no-answer", "busy", "failed", "canceled"].includes(st);
+  if (final && row.reserved_cents > 0 && !row.ended_at) {
+    // Unanswered calls are not billed; answered ones cost their minutes, not the worst case.
+    const maxMin = Math.ceil(num(env.HARD_MAX_CALL_SECONDS, 240) / 60);
+    const usedMin = st === "completed" && duration ? Math.min(Math.ceil(duration / 60), maxMin) : 0;
+    const actual = Math.ceil((row.reserved_cents * usedMin) / maxMin);
+    ctx.waitUntil(bump(env.DB, utcDay(row.created_at), "out_cents", actual - row.reserved_cents).then(() => {}));
+  }
+  if (final && st !== "completed" && row.checkin_id && !row.summary) {
+    const missedBefore = (await callsFor(env.DB, row.checkin_id, 3)).some(
+      (r) => r.id !== id && r.sample === 0 && (r.status === "no-answer" || r.status === "busy"),
+    );
+    const summary: Summary = {
+      headline: st === "failed" ? "The call couldn't be connected" : "Didn't answer",
+      items: {},
+      mood: { label: "unclear", note: "" },
+      quotes: [],
+      flags: [
+        {
+          kind: "no_answer",
+          detail: missedBefore ? "Didn't answer twice running" : "Didn't answer this call",
+          urgent: missedBefore,
+        },
+      ],
+      message: null,
+      followUps: [],
+      opener: null,
+      urgent: missedBefore,
+      source: "status",
+    };
+    await writeSummary(env.DB, id, summary, 0);
+  }
+  console.log(JSON.stringify({ ev: "call_status", call: id, status: st, duration }));
+  return new Response(null, { status: 204 });
+}
+
+async function ws(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+    return new Response("expected websocket", { status: 426 });
+  }
+  if (!env.WS_SECRET) return new Response("not configured", { status: 500 });
+  const claims = await verifyWsToken(env.WS_SECRET, url.searchParams.get("t") ?? "", Math.floor(Date.now() / 1000));
+  if (!claims) return new Response("unauthorized", { status: 401 });
+  const stub = env.CALLS.get(env.CALLS.idFromName(claims.c));
+  const headers = new Headers(request.headers);
+  headers.set("x-call-id", claims.c);
+  headers.set("x-checkin", claims.k ?? "");
+  headers.set("x-direction", claims.d);
+  return stub.fetch(new Request(request.url, { headers }));
+}
+
+// ---------------------------------------------------------------- cron
+
+async function runSchedule(env: Env, now: number): Promise<void> {
+  try {
+    await purge(env.DB, now);
+  } catch (err) {
+    console.error(JSON.stringify({ ev: "purge", ok: false, error: String(err) }));
+  }
+  if (outboundMissing(env).length || !env.PUBLIC_BASE) return;
+  for (const c of await familyCheckins(env.DB)) {
+    if (!c.callTime || !c.tz) continue;
+    const local = localClock(now, c.tz);
+    if (!isDue(c.callTime, local) || c.lastScheduledDay === local.day) continue;
+    if (!(await markScheduled(env.DB, c.id, local.day))) continue;
+    const r = await placeCall(env, c, env.PUBLIC_BASE, now);
+    console.log(JSON.stringify({ ev: "scheduled_call", checkin: c.id, ok: r.ok, error: r.ok ? null : r.error }));
+  }
+}

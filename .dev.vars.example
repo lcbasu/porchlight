@@ -1,0 +1,8 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+WS_SECRET=change-me-long-random
+HASH_SALT=change-me-long-random
+DATA_KEY=change-me-long-random
+# Outbound calls stay switched off until all three are set (production: wrangler secret put).
+# TWILIO_ACCOUNT_SID=AC...
+# TWILIO_AUTH_TOKEN=
+# TWILIO_FROM_NUMBER=+18145511006
