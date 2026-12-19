@@ -34,6 +34,8 @@
     "MAX_OUTBOUND_DAY": "20",
     "OUTBOUND_BUDGET_CENTS": "600",
     "MAX_INBOUND_DAY": "8",
+    // Unsigned inbound (only while TWILIO_AUTH_TOKEN is unset): own bucket, never personalised.
+    "MAX_INBOUND_UNVERIFIED_DAY": "8",
     "MAX_CALLS_PER_NUMBER_DAY": "3",
     "COOLDOWN_SECONDS": "600",
     "MAX_DEMO_PER_IP_DAY": "4",
@@ -78,6 +80,7 @@
         "MAX_OUTBOUND_DAY": "40",
         "OUTBOUND_BUDGET_CENTS": "2000",
         "MAX_INBOUND_DAY": "8",
+        "MAX_INBOUND_UNVERIFIED_DAY": "3",
         "MAX_CALLS_PER_NUMBER_DAY": "3",
         "COOLDOWN_SECONDS": "2",
         "MAX_DEMO_PER_IP_DAY": "50",

@@ -54,8 +54,10 @@ export default {
       if (p === "/api/checkins" && m === "POST") return createFamily(request, env);
       const d = /^\/api\/d\/([\w-]{16,40})(?:\/(call|pause|resume))?$/.exec(p);
       if (d?.[1]) return dash(request, env, url, d[1], d[2] ?? null);
-      if (p === "/twilio/voice" && m === "POST") return inbound(request, env, url);
-      if (p === "/twilio/status" && m === "POST") return callStatus(request, env, url, ctx);
+      if (p === "/twilio/voice" || p === "/twilio/status") {
+        if (m !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
+        return p === "/twilio/voice" ? inbound(request, env, url) : callStatus(request, env, url, ctx);
+      }
       if (p === "/ws") return ws(request, env, url);
       return new Response("Not found", { status: 404 });
     } catch (err) {
@@ -437,35 +439,48 @@ async function signed(request: Request, env: Env, params: Record<string, string>
   return validTwilioRequest(env.TWILIO_AUTH_TOKEN, request.url, params, request.headers.get("X-Twilio-Signature"));
 }
 
-/** A parent (or anyone) rings the line. */
+/**
+ * A parent (or anyone) rings the line.
+ *
+ * Who is calling decides what June knows: the parent's name, the family's notes and every
+ * earlier call. So the check-in is looked up only for a request that carries a valid
+ * X-Twilio-Signature. Until TWILIO_AUTH_TOKEN is set nobody can prove a request came from
+ * Twilio, so an unsigned call is always treated as an unknown number: a friendly chat, no
+ * notes, nothing written to any family's dashboard, and its own daily bucket.
+ */
 async function inbound(request: Request, env: Env, url: URL): Promise<Response> {
   if (coreMissing(env).length) return xml(sayTwiml(LINES.notConfigured));
   const params = await formParams(request);
-  // Signatures are enforced once the auth token is set (it must be, for outbound too).
-  if (env.TWILIO_AUTH_TOKEN && !(await signed(request, env, params))) {
+  const verified = !!env.TWILIO_AUTH_TOKEN;
+  if (verified && !(await signed(request, env, params))) {
+    console.warn(JSON.stringify({ ev: "bad_signature", path: "/twilio/voice" }));
     return new Response("invalid signature", { status: 403 });
   }
   const now = Date.now();
   const day = utcDay(now);
   const from = params.From ?? "";
-  const valid = /^\+\d{7,15}$/.test(from);
-  const key = valid ? await phoneKey(env.HASH_SALT as string, from) : null;
+  const key = /^\+\d{7,15}$/.test(from) ? await phoneKey(env.HASH_SALT as string, from) : null;
   if ((await neuronsToday(env.DB, now)) >= num(env.NEURON_BUDGET, 4000)) return xml(sayTwiml(LINES.closed));
-  if ((await bump(env.DB, day, "in", 1)) > num(env.MAX_INBOUND_DAY, 8)) return xml(sayTwiml(LINES.closed));
-  if (key && (await bump(env.DB, day, `in:${key}`, 1)) > num(env.MAX_CALLS_PER_NUMBER_DAY, 3) + 1) {
+  // Per-number first, so a caller over their own limit never uses up a shared slot. Unsigned
+  // calls count in separate buckets and never touch a real number's counter.
+  const tag = verified ? "in" : "in:unverified";
+  if (key && (await bump(env.DB, day, `${tag}:${key}`, 1)) > num(env.MAX_CALLS_PER_NUMBER_DAY, 3) + 1) {
     return xml(sayTwiml(LINES.numberCap));
   }
-  const c = key ? await checkinByPhone(env.DB, key) : null;
+  const cap = verified ? num(env.MAX_INBOUND_DAY, 8) : num(env.MAX_INBOUND_UNVERIFIED_DAY, 8);
+  if ((await bump(env.DB, day, tag, 1)) > cap) return xml(sayTwiml(LINES.closed));
+  const c = verified && key ? await checkinByPhone(env.DB, key) : null;
   const callId = randomToken(16);
   await insertCall(env.DB, {
     id: callId,
     checkinId: c?.id ?? null,
     direction: "inbound",
-    phoneKey: key,
-    callSid: params.CallSid ?? null,
+    phoneKey: verified ? key : null,
+    callSid: verified ? (params.CallSid ?? null) : null,
     status: "in-progress",
     createdAt: now,
   });
+  console.log(JSON.stringify({ ev: "inbound", verified, known: !!c }));
   const profile = c ? toProfile(c, await countPriorCalls(env.DB, c.id, callId)) : null;
   const token = await signWsToken(env.WS_SECRET as string, {
     c: callId,
