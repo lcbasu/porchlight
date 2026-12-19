@@ -114,10 +114,15 @@ function fail(status: number, error: string, extra: Record<string, unknown> = {}
   return Response.json({ ok: false, error, ...extra }, { status });
 }
 
+/** Form fields of a webhook; a missing or malformed body is just empty (then the signature fails: 403). */
 async function formParams(request: Request): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  const form = await request.formData();
-  for (const [k, v] of form.entries()) if (typeof v === "string") out[k] = v;
+  try {
+    const form = await request.formData();
+    for (const [k, v] of form.entries()) if (typeof v === "string") out[k] = v;
+  } catch {
+    // not a form body
+  }
   return out;
 }
 
