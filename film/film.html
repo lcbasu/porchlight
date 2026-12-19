@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Porchlight: film scenes</title>
+<!-- Every frame is a pure function of t: window.seek(t) sets the stage. render.mjs steps t frame by frame. -->
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;600&display=swap");
+  :root { --paper:#FBF6EC; --ink:#2A2118; --ink2:#5B5043; --dusk:#22314D; --dusk2:#33466B; --amber:#F29E38; --amber2:#FFD27A; --ok:#2F7D4F; --okbg:#E5F3E9; --warn:#A8650A; --warnbg:#FCEFD6; --bad:#B3261E; --badbg:#FBE3E0; }
+  html, body { margin:0; width:1920px; height:1080px; overflow:hidden; background:var(--dusk); color:#fff; font-family:Inter, system-ui, sans-serif; }
+  .scene { position:absolute; inset:0; opacity:0; }
+  .serif { font-family:Fraunces, Georgia, serif; font-weight:500; }
+  #dusk { position:absolute; inset:0; background:radial-gradient(1200px 800px at 78% 30%, #3B5079 0%, var(--dusk) 62%); }
+  #glow { position:absolute; left:1330px; top:170px; width:520px; height:520px; border-radius:50%; background:radial-gradient(circle, rgba(255,210,122,.55) 0%, rgba(255,210,122,0) 68%); }
+  #lamp { position:absolute; left:1470px; top:290px; width:240px; height:300px; }
+  #porch { position:absolute; left:0; right:0; bottom:0; height:170px; background:linear-gradient(#2A3A5C, #18233A); }
+  .title h1 { position:absolute; left:160px; top:330px; margin:0; font-size:132px; line-height:1; }
+  .title p { position:absolute; left:164px; top:520px; margin:0; font-size:44px; color:#E8DDC8; max-width:1100px; line-height:1.3; }
+  .title .tag { position:absolute; left:164px; top:250px; font-size:30px; color:var(--amber2); }
+  .light { background:var(--paper); color:var(--ink); }
+  .light h2 { position:absolute; left:160px; top:80px; margin:0; font-size:74px; color:var(--dusk); }
+  .box { position:absolute; width:310px; padding:26px 22px; border:2px solid #D9CDB6; border-radius:20px; background:#fff; text-align:center; font-size:30px; line-height:1.25; color:var(--ink); box-shadow:0 18px 40px -26px rgba(34,49,77,.5); }
+  .box small { display:block; color:#8A7E6E; font-size:22px; margin-top:8px; }
+  .box.tw { border-color:#F2545B; } .box.cf { border-color:#F6A35B; } .box.fam { border-color:var(--ok); }
+  .wire { position:absolute; height:4px; background:var(--amber); transform-origin:0 50%; border-radius:2px; }
+  .wl { position:absolute; font-size:26px; color:var(--warn); }
+  .phone { position:absolute; width:620px; padding:30px 34px; border-radius:28px; background:#fff; box-shadow:0 24px 60px -30px rgba(34,49,77,.55); font-size:34px; line-height:1.35; }
+  .phone .who { font-size:22px; color:#8A7E6E; margin-bottom:8px; }
+  .phone b { color:var(--warn); font-weight:600; }
+  .banner { position:absolute; padding:22px 28px; border-radius:18px; background:var(--badbg); color:var(--bad); font-weight:600; font-size:32px; }
+  .sum { position:absolute; width:760px; padding:30px 34px; border-radius:24px; background:#fff; box-shadow:0 24px 60px -30px rgba(34,49,77,.55); font-size:28px; color:var(--ink); }
+  .sum h3 { font:500 38px/1.2 Fraunces, Georgia, serif; color:var(--dusk); margin:0 0 18px; }
+  .sum .r { display:grid; grid-template-columns:200px 180px 1fr; gap:10px; align-items:center; margin:10px 0; }
+  .pill { display:inline-block; padding:4px 16px; border-radius:999px; font-size:22px; font-weight:600; text-align:center; }
+  .p-ok { background:var(--okbg); color:var(--ok); } .p-c { background:var(--warnbg); color:var(--warn); } .p-u { background:var(--badbg); color:var(--bad); }
+  .kpi { position:absolute; top:330px; width:520px; }
+  .kpi .n { font-size:120px; white-space:nowrap; font-family:Fraunces, Georgia, serif; color:var(--dusk); line-height:1; }
+  .kpi .l { font-size:32px; color:var(--ink2); margin-top:18px; line-height:1.3; }
+  .end h1 { position:absolute; left:160px; top:270px; margin:0; font-size:96px; line-height:1.05; }
+  .end .num { position:absolute; left:160px; top:520px; font-size:110px; color:var(--amber2); font-family:Fraunces, Georgia, serif; }
+  .end p { position:absolute; left:164px; top:680px; margin:0; font-size:38px; color:#E8DDC8; }
+  .end .repo { top:760px; font-size:30px; }
+  /* Caption bar over live-call footage (transparent PNG from render.mjs). */
+  .cap { position:absolute; left:120px; right:120px; bottom:70px; padding:22px 30px; border-radius:18px; background:rgba(22,32,52,.86); font-size:40px; line-height:1.3; color:#fff; }
+  .cap b { color:var(--amber2); font-weight:600; }
+</style>
+</head>
+<body>
+<div id="dusk"></div>
+<div id="glow"></div>
+<svg id="lamp" viewBox="0 0 64 80"><path d="M20 10h24l6 12H14z" fill="#18233A"/><rect x="18" y="22" width="28" height="34" rx="4" fill="#FFE2A3" stroke="#18233A" stroke-width="3"/><path d="M32 28c5 7 5 12 0 18-5-6-5-11 0-18z" fill="#F29E38"/><rect x="22" y="56" width="20" height="6" rx="2" fill="#18233A"/><rect x="31" y="0" width="2" height="10" fill="#18233A"/></svg>
+<div id="porch"></div>
+
+<section class="scene title" id="s-title">
+  <div class="tag">Twilio Voice AI Hackathon · Track 1: The Voice AI Agent</div>
+  <h1 class="serif">Porchlight</h1>
+  <p>A warm daily check-in call for parents who live alone. June rings, listens, remembers, and tells the family how they really are.</p>
+</section>
+
+<section class="scene light arch" id="s-arch">
+  <h2 class="serif">One check-in, end to end</h2>
+  <div class="box cf" id="b1" style="left:110px;top:260px">Demo page or cron<small>caps · bot check · cost reserved</small></div>
+  <div class="box tw" id="b2" style="left:520px;top:260px">Twilio Calls API<small>inline ConversationRelay TwiML</small></div>
+  <div class="box" id="b3" style="left:930px;top:260px">Parent's phone<small>any phone, no app</small></div>
+  <div class="box tw" id="b4" style="left:930px;top:560px">Conversation Relay<small>Deepgram STT · ElevenLabs TTS</small></div>
+  <div class="box cf" id="b5" style="left:520px;top:560px">Durable Object<small>one per call · barge-in · red flags</small></div>
+  <div class="box fam" id="b6" style="left:110px;top:560px">D1 + family page<small>live checklist · summary</small></div>
+  <div class="box cf" id="b7" style="left:520px;top:850px">Workers AI<small>Llama 3.3 70B · 8B race</small></div>
+  <div class="wire" id="w1"></div><div class="wire" id="w2"></div><div class="wire" id="w3"></div><div class="wire" id="w4"></div><div class="wire" id="w5"></div><div class="wire" id="w6"></div>
+  <div class="wl" id="l1" style="left:930px;top:780px;width:760px">WebSocket: prompt · interrupt · dtmf → streamed text tokens</div>
+</section>
+
+<section class="scene light care" id="s-care">
+  <h2 class="serif">Kind, and careful</h2>
+  <div class="phone" id="c1" style="left:160px;top:250px"><div class="who">Parent</div>"I slipped in the kitchen this morning."</div>
+  <div class="phone" id="c2" style="left:160px;top:470px"><div class="who">June, in 0.1 s, no model</div>"If you're hurt, or it's happening now, please hang up and <b>call 911</b> straight away. I'm marking this <b>urgent</b> for Asha."</div>
+  <div class="banner" id="c3" style="left:960px;top:270px;width:800px">Red flag: mentioned a fall. Marked urgent while the call is still going.</div>
+  <div class="banner" id="c4" style="left:960px;top:450px;width:800px;background:var(--warnbg);color:var(--warn)">Medicines missed 3 days running → urgent</div>
+  <div class="banner" id="c5" style="left:960px;top:630px;width:800px;background:#EEF2F9;color:var(--dusk)">Never medical advice. "Stop calling me" ends the daily calls.</div>
+</section>
+
+<section class="scene light mem" id="s-mem">
+  <h2 class="serif">What Asha sees</h2>
+  <div class="sum" id="m1" style="left:160px;top:240px">
+    <h3>In good spirits, but slept badly</h3>
+    <div class="r"><b>Meals</b><span class="pill p-ok">OK</span><span>Toast and tea</span></div>
+    <div class="r"><b>Medicines</b><span class="pill p-ok">OK</span><span>Took them with breakfast</span></div>
+    <div class="r"><b>Sleep</b><span class="pill p-c">Concern</span><span>Kept waking in the night</span></div>
+    <div class="r"><b>Mood</b><span class="pill p-ok">OK</span><span>Tired but chatty</span></div>
+  </div>
+  <div class="phone" id="m2" style="left:1040px;top:300px;width:720px"><div class="who">Tomorrow, June opens with</div>"Hello Prakash, it's June again. <b>How did the roses look after your work on them?</b>"</div>
+  <div class="wl" id="m3" style="left:1040px;top:600px;width:720px;color:#8A7E6E">Memories are kept only if the parent actually said them.</div>
+</section>
+
+<section class="scene light stats" id="s-stats">
+  <h2 class="serif">Built for a real phone call</h2>
+  <div class="kpi" id="k1" style="left:160px"><div class="n">~0.45 s</div><div class="l">median to June's first word, live Worker, 13 turns</div></div>
+  <div class="kpi" id="k2" style="left:740px"><div class="n">0.1 s</div><div class="l">to the safety line on a red flag: fixed text, no model</div></div>
+  <div class="kpi" id="k3" style="left:1320px"><div class="n">4 min</div><div class="l">hard limit, enforced by Twilio and by the Worker</div></div>
+</section>
+
+<section class="scene end" id="s-end">
+  <h1 class="serif">Get a check-in call<br>on your own phone</h1>
+  <div class="num">porchlight.lokesh-4ec.workers.dev</div>
+  <p>Or ring June: +1 814 551 1006</p>
+  <p class="repo">github.com/lcbasu/porchlight · MIT</p>
+</section>
+
+<section class="scene" id="s-caption"><div class="cap" id="cap"></div></section>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const ease = (x) => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+  const show = (el, p, dy = 24) => { el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * dy}px)`; };
+
+  const ORDER = ["title", "arch", "care", "mem", "stats", "end"];
+  const LEN = { title: 4.5, arch: 12, care: 10, mem: 9, stats: 8, end: 6 };
+  const T = {}; let acc = 0;
+  for (const id of ORDER) { T[id] = { start: acc, len: LEN[id] }; acc += LEN[id]; }
+  window.TIMELINE = { order: ORDER, T, total: acc };
+  window.CAPTIONS = [];
+
+  function wire(el, x1, y1, x2, y2, p) {
+    const len = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1);
+    el.style.left = x1 + "px"; el.style.top = y1 + "px"; el.style.width = len * clamp(p) + "px";
+    el.style.transform = `rotate(${ang}rad)`; el.style.opacity = p > 0 ? 1 : 0;
+  }
+
+  window.seek = function (t, only) {
+    const cur = only || ORDER.find((id) => t >= T[id].start && t < T[id].start + T[id].len) || "end";
+    const lit = cur === "title" || cur === "end" ? 1 : 0;
+    for (const id of ["lamp", "glow", "porch"]) $(id).style.opacity = lit;
+    $("glow").style.transform = `scale(${1 + 0.04 * Math.sin(t * 2.1)})`;
+    for (const id of ORDER) {
+      const s = T[id], el = $("s-" + id);
+      const u = only ? (only === id ? t : -1) : t - s.start;
+      const on = u >= 0 && u <= s.len;
+      el.style.opacity = on ? clamp(Math.min(u / 0.5, (s.len - u) / 0.5)) : 0;
+      if (!on) continue;
+      if (id === "title") { show(el.querySelector("h1"), ease(u / 1.2)); show(el.querySelector("p"), ease((u - 0.6) / 1.2)); }
+      if (id === "arch") {
+        ["b1", "b2", "b3", "b4", "b5", "b6", "b7"].forEach((b, i) => show($(b), ease((u - 0.4 - i * 0.8) / 0.8)));
+        const W = [[464, 340, 520, 340], [874, 340, 930, 340], [1085, 420, 1085, 560], [930, 640, 874, 640], [520, 640, 464, 640], [675, 718, 675, 850]];
+        W.forEach((w, i) => wire($("w" + (i + 1)), ...w, (u - 1.2 - i * 0.9) / 0.8));
+        show($("l1"), ease((u - 7) / 1));
+      }
+      if (id === "care") ["c1", "c2", "c3", "c4", "c5"].forEach((c, i) => show($(c), ease((u - 0.3 - i * 1.3) / 0.9)));
+      if (id === "mem") { show($("m1"), ease((u - 0.3) / 1)); show($("m2"), ease((u - 2.6) / 1)); show($("m3"), ease((u - 4.6) / 1)); }
+      if (id === "stats") ["k1", "k2", "k3"].forEach((k, i) => show($(k), ease((u - 0.4 - i * 1.2) / 1)));
+    }
+    const cap = $("s-caption");
+    if (only === "caption") {
+      const c = window.CAPTIONS.find((c) => t >= c.from && t < c.to);
+      cap.style.opacity = c ? 1 : 0; $("cap").innerHTML = c ? c.html : "";
+      for (const id of ["dusk", "glow", "lamp", "porch"]) $(id).style.display = "none";
+      document.body.style.background = "transparent"; document.documentElement.style.background = "transparent";
+    } else cap.style.opacity = 0;
+  };
+  window.seek(0);
+})();
+</script>
+</body>
+</html>

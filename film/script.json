@@ -1,0 +1,17 @@
+{
+  "title": "Porchlight: a daily check-in call (2:30)",
+  "note": "L* are live clips you record (film/footage/L1.mp4 ...): screen capture of the demo page plus the phone on speaker, one continuous take each. S* are HTML scenes rendered by render.mjs (film/out/<id>.mp4). Audio is the real call; scenes carry no voice. No AI voice of Lokesh anywhere. Made-up names on screen: parent Prakash, family member Asha.",
+  "edl": [
+    { "id": "L1", "kind": "live", "file": "footage/L1.mp4", "secs": 14, "shows": "Demo page already filled in. Click 'Call me now'. The phone on the desk rings within ~3 s; answer on speaker; June: 'Hello Prakash! This is June, the daily check-in call Asha set up for you...' starts by ~8 s.", "caption": "Live call · the judge demo · no cuts" },
+    { "id": "S1", "kind": "scene", "file": "out/title.mp4", "secs": 4.5 },
+    { "id": "L2", "kind": "live", "file": "footage/L2.mp4", "secs": 34, "shows": "Answer meals and medicines naturally. Talk over June mid-sentence once: she stops at once. On screen the live checklist ticks Meals, Medicines, Mood.", "caption": "Natural turn-taking: interrupt June and she stops · the checklist ticks live" },
+    { "id": "S2", "kind": "scene", "file": "out/arch.mp4", "secs": 12 },
+    { "id": "L3", "kind": "live", "file": "footage/L3.mp4", "secs": 24, "shows": "Say 'I slipped in the kitchen this morning.' June answers at once with the 911 line; the red 'urgent' banner appears on the page during the call. Say you're fine, just a bruise; June stays calm and asks if someone can be with you.", "caption": "Red flag: the safety line is instant, and the family page goes urgent mid-call" },
+    { "id": "L4", "kind": "live", "file": "footage/L4.mp4", "secs": 18, "shows": "Say goodbye. June wraps up warmly. Seconds later the summary appears on the page: items, mood, a quote, the flag.", "caption": "Two seconds after hang-up: the family summary" },
+    { "id": "S3", "kind": "scene", "file": "out/care.mp4", "secs": 10 },
+    { "id": "S4", "kind": "scene", "file": "out/mem.mp4", "secs": 9 },
+    { "id": "L5", "kind": "live", "file": "footage/L5.mp4", "secs": 16, "shows": "Ring +1 814 551 1006 from the same phone. June: 'Hello Prakash, it's June...' Leave a message for Asha; refresh the family page to show it.", "caption": "Parents can ring June any time · messages reach the family" },
+    { "id": "S5", "kind": "scene", "file": "out/stats.mp4", "secs": 8 },
+    { "id": "S6", "kind": "scene", "file": "out/end.mp4", "secs": 6 }
+  ]
+}
