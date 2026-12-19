@@ -1,6 +1,7 @@
 // D1 access: check-ins, calls, daily counters and spent challenges.
 
 import { type Flag, type ItemKey, isItemKey, type Summary } from "./care";
+import { isLang, type Lang } from "./lang";
 
 export interface Checkin {
   id: string;
@@ -23,6 +24,9 @@ export interface Checkin {
   lastScheduledDay: string | null;
   createdAt: number;
   expiresAt: number | null;
+  /** The family member June can ring on a red flag (sealed), or null. */
+  familyPhoneEnc: string | null;
+  lang: Lang;
 }
 
 interface CheckinRow {
@@ -46,6 +50,8 @@ interface CheckinRow {
   last_scheduled_day: string | null;
   created_at: number;
   expires_at: number | null;
+  family_phone_enc: string | null;
+  lang: string | null;
 }
 
 export function parseList(s: string | null | undefined): string[] {
@@ -79,6 +85,8 @@ function toCheckin(r: CheckinRow): Checkin {
     lastScheduledDay: r.last_scheduled_day,
     createdAt: r.created_at,
     expiresAt: r.expires_at,
+    familyPhoneEnc: r.family_phone_enc ?? null,
+    lang: isLang(r.lang) ? r.lang : "en",
   };
 }
 
@@ -86,8 +94,9 @@ export async function insertCheckin(db: D1Database, c: Checkin, dashHash: string
   await db
     .prepare(
       `INSERT INTO checkins (id, kind, dash_hash, phone_enc, phone_key, phone_hint, country, parent_name, family_name,
-         level, checklist, enjoys, notes, opener, memory, call_time, tz, active, created_at, expires_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, 1, ?18, ?19)`,
+         level, checklist, enjoys, notes, opener, memory, call_time, tz, active, created_at, expires_at,
+         family_phone_enc, lang)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, 1, ?18, ?19, ?20, ?21)`,
     )
     .bind(
       c.id,
@@ -109,6 +118,8 @@ export async function insertCheckin(db: D1Database, c: Checkin, dashHash: string
       c.tz,
       c.createdAt,
       c.expiresAt,
+      c.familyPhoneEnc,
+      c.lang,
     )
     .run();
 }
@@ -234,7 +245,7 @@ export async function insertCall(
   c: {
     id: string;
     checkinId: string | null;
-    direction: "outbound" | "inbound";
+    direction: "outbound" | "inbound" | "bridge";
     phoneKey: string | null;
     callSid?: string | null;
     status: string;
@@ -419,4 +430,27 @@ export async function purge(db: D1Database, now: number): Promise<void> {
     db.prepare("DELETE FROM used_challenges WHERE at < ?").bind(now - 86_400_000),
     db.prepare("DELETE FROM usage WHERE day < ?").bind(utcDay(now - 30 * 86_400_000)),
   ]);
+}
+
+/** A family-bridge leg (calls row with direction 'bridge'): who it belongs to and whether they joined. */
+export interface BridgeInfo {
+  parent: string;
+  checkin: string;
+  joined: boolean;
+}
+
+export async function writeBridgeInfo(db: D1Database, id: string, b: BridgeInfo): Promise<void> {
+  await db.prepare("UPDATE calls SET live = ? WHERE id = ?").bind(JSON.stringify(b), id).run();
+}
+
+export function bridgeInfo(row: CallRow): BridgeInfo | null {
+  if (row.direction !== "bridge" || !row.live) return null;
+  try {
+    const b = JSON.parse(row.live) as Partial<BridgeInfo>;
+    return typeof b.parent === "string" && typeof b.checkin === "string"
+      ? { parent: b.parent, checkin: b.checkin, joined: b.joined === true }
+      : null;
+  } catch {
+    return null;
+  }
 }

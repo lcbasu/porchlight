@@ -4,14 +4,16 @@
 
 import { ITEM_KEYS, type ItemKey, isItemKey, type Summary } from "./care";
 import { phoneKey, randomToken, seal, sha256Hex } from "./crypto";
-import { idleMessage, placeCall, toProfile } from "./dial";
+import { bridgeReady, idleMessage, placeCall, relayVoice, toProfile } from "./dial";
 import { coreMissing, type Env, num, outboundMissing } from "./env";
 import { makeChallenge, verifyPow } from "./guard";
+import { bridgeLines, isLang, LANG_META, type Lang } from "./lang";
 import { dashboardPage, homePage, setupPage } from "./pages";
 import { greeting, HINTS, LINES } from "./persona";
 import { checkPhone } from "./phone";
 import { isDue, localClock } from "./schedule";
 import {
+  bridgeInfo,
   bump,
   type CallRow,
   type Checkin,
@@ -24,6 +26,7 @@ import {
   deleteCheckin,
   familyCheckins,
   getCall,
+  getCheckin,
   insertCall,
   insertCheckin,
   markScheduled,
@@ -32,9 +35,22 @@ import {
   setActive,
   setCallStatus,
   utcDay,
+  writeBridgeInfo,
   writeSummary,
 } from "./store";
-import { relayTwiml, sayTwiml, signWsToken, validTwilioRequest, verifyWsToken } from "./twilio";
+import {
+  hangupTwiml,
+  holdTwiml,
+  joinTwiml,
+  parentBridgeTwiml,
+  relayTwiml,
+  roomName,
+  sayTwiml,
+  signWsToken,
+  updateCall,
+  validTwilioRequest,
+  verifyWsToken,
+} from "./twilio";
 
 export { CheckinSession } from "./session";
 
@@ -54,9 +70,11 @@ export default {
       if (p === "/api/checkins" && m === "POST") return createFamily(request, env);
       const d = /^\/api\/d\/([\w-]{16,40})(?:\/(call|pause|resume))?$/.exec(p);
       if (d?.[1]) return dash(request, env, url, d[1], d[2] ?? null);
-      if (p === "/twilio/voice" || p === "/twilio/status") {
+      if (p.startsWith("/twilio/")) {
+        const hook = TWILIO_HOOKS[p];
+        if (!hook) return new Response("Not found", { status: 404 });
         if (m !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
-        return p === "/twilio/voice" ? inbound(request, env, url) : callStatus(request, env, url, ctx);
+        return hook(request, env, url, ctx);
       }
       if (p === "/ws") return ws(request, env, url);
       return new Response("Not found", { status: 404 });
@@ -153,6 +171,8 @@ interface FormIn {
   solution?: unknown;
   callTime?: unknown;
   tz?: unknown;
+  familyPhone?: unknown;
+  lang?: unknown;
 }
 
 type Parsed =
@@ -167,6 +187,8 @@ type Parsed =
       enjoys: string[];
       opener: string | null;
       notes: string | null;
+      familyE164: string | null;
+      lang: Lang;
     }
   | { ok: false; error: string; field?: string };
 
@@ -184,7 +206,18 @@ function parseForm(b: FormIn): Parsed {
     .map((x) => x.trim())
     .filter((x) => x.length > 1)
     .slice(0, 4);
-  let opener = clean(b.opener, 140) || null;
+  const lang: Lang = isLang(b.lang) ? b.lang : "en";
+  let familyE164: string | null = null;
+  if (typeof b.familyPhone === "string" && b.familyPhone.trim()) {
+    const fam = checkPhone(b.familyPhone);
+    if (!fam.ok) return { ok: false, error: fam.reason, field: "familyPhone" };
+    if (fam.e164 === phone.e164) {
+      return { ok: false, error: "The family number must be different from the parent's.", field: "familyPhone" };
+    }
+    familyE164 = fam.e164;
+  }
+  // A typed opener is English; in Hindi or Spanish June opens with her own words instead.
+  let opener = lang === "en" ? clean(b.opener, 140) || null : null;
   if (opener && !/[?]$/.test(opener)) opener = `${opener.replace(/[.!]+$/, "")}?`;
   return {
     ok: true,
@@ -197,6 +230,8 @@ function parseForm(b: FormIn): Parsed {
     enjoys,
     opener,
     notes: clean(b.notes, 200) || null,
+    familyE164,
+    lang,
   };
 }
 
@@ -251,6 +286,8 @@ async function newCheckin(
     lastScheduledDay: null,
     createdAt: now,
     expiresAt: kind === "demo" ? now + 24 * 3600 * 1000 : null,
+    familyPhoneEnc: f.familyE164 ? await seal(env.DATA_KEY as string, f.familyE164) : null,
+    lang: f.lang,
   };
   await insertCheckin(env.DB, checkin, await sha256Hex(token));
   return { checkin, token };
@@ -494,9 +531,9 @@ async function inbound(request: Request, env: Env, url: URL): Promise<Response> 
       wsUrl: `${scheme}://${url.host}/ws?t=${token}`,
       greeting: greeting(profile, "in"),
       ttsProvider: env.TTS_PROVIDER,
-      voice: env.VOICE,
-      language: env.LANGUAGE,
+      ...relayVoice(env, c?.lang ?? "en"),
       hints: c ? `${HINTS}, ${c.parentName}, ${c.familyName}` : HINTS,
+      action: c && bridgeReady(env, c) ? `${url.origin}/twilio/after?c=${callId}` : undefined,
     }),
   );
 }
@@ -544,8 +581,105 @@ async function callStatus(request: Request, env: Env, url: URL, ctx: ExecutionCo
     };
     await writeSummary(env.DB, id, summary, 0);
   }
+  if (final && row.direction === "bridge") ctx.waitUntil(rescueParent(env, row));
   console.log(JSON.stringify({ ev: "call_status", call: id, status: st, duration }));
   return new Response(null, { status: 204 });
+}
+
+// ---------------------------------------------------------------- family bridge
+
+type Hook = (request: Request, env: Env, url: URL, ctx: ExecutionContext) => Promise<Response>;
+
+/** Every Twilio webhook: POST only, and (inbound aside) only with a valid signature. */
+const TWILIO_HOOKS: Record<string, Hook> = {
+  "/twilio/voice": (r, e, u) => inbound(r, e, u),
+  "/twilio/status": (r, e, u, c) => callStatus(r, e, u, c),
+  "/twilio/after": (r, e, u) => afterRelay(r, e, u),
+  "/twilio/bridge": (r, e, u) => familyJoin(r, e, u),
+  "/twilio/hold": (r, e, u) => hold(r, e, u),
+};
+
+function twilioCreds(env: Env) {
+  return {
+    accountSid: env.TWILIO_ACCOUNT_SID as string,
+    authToken: env.TWILIO_AUTH_TOKEN as string,
+    apiBase: env.TWILIO_API_BASE || "https://api.twilio.com",
+  };
+}
+
+function sayVoice(lang: Lang) {
+  return { voice: LANG_META[lang].say, language: LANG_META[lang].code ?? undefined };
+}
+
+/**
+ * <Connect action>: the relay session ended. If June handed over to the family bridge, put the
+ * parent into the conference; otherwise hang up as before.
+ */
+async function afterRelay(request: Request, env: Env, url: URL): Promise<Response> {
+  const params = await formParams(request);
+  if (!(await signed(request, env, params))) return new Response("invalid signature", { status: 403 });
+  const id = url.searchParams.get("c") ?? "";
+  let handoff: { reason?: string; bridge?: string } = {};
+  try {
+    handoff = JSON.parse(params.HandoffData ?? "{}");
+  } catch {}
+  if (handoff.reason === "bridge" && typeof handoff.bridge === "string") {
+    const b = await getCall(env.DB, handoff.bridge);
+    const info = b ? bridgeInfo(b) : null;
+    const c = info?.parent === id ? await getCheckin(env.DB, info.checkin) : null;
+    if (c) {
+      const profile = toProfile(c, 1);
+      const v = sayVoice(c.lang);
+      console.log(JSON.stringify({ ev: "bridge_parent", call: id, bridge: handoff.bridge }));
+      return xml(
+        parentBridgeTwiml({
+          line: bridgeLines(c.lang, c.familyName, profile.emergency).connecting,
+          ...v,
+          room: roomName(id),
+          holdUrl: `${url.origin}/twilio/hold?l=${c.lang}`,
+          timeLimit: num(env.HARD_MAX_CALL_SECONDS, 240),
+        }),
+      );
+    }
+  }
+  return xml(hangupTwiml());
+}
+
+/** Conference waitUrl: "still ringing your family", on a loop, in the parent's language. */
+async function hold(request: Request, env: Env, url: URL): Promise<Response> {
+  const params = await formParams(request);
+  if (!(await signed(request, env, params))) return new Response("invalid signature", { status: 403 });
+  const lang: Lang = isLang(url.searchParams.get("l")) ? (url.searchParams.get("l") as Lang) : "en";
+  const v = sayVoice(lang);
+  return xml(holdTwiml(bridgeLines(lang, "", "").hold, v.voice, v.language));
+}
+
+/** The family member pressed a key: into the parent's conference. */
+async function familyJoin(request: Request, env: Env, url: URL): Promise<Response> {
+  const params = await formParams(request);
+  if (!(await signed(request, env, params))) return new Response("invalid signature", { status: 403 });
+  const id = url.searchParams.get("b") ?? "";
+  const row = await getCall(env.DB, id);
+  const info = row ? bridgeInfo(row) : null;
+  if (!info || !params.Digits) return xml(hangupTwiml("Goodbye."));
+  await writeBridgeInfo(env.DB, id, { ...info, joined: true });
+  console.log(JSON.stringify({ ev: "bridge_join", bridge: id, parent: info.parent }));
+  return xml(joinTwiml(roomName(info.parent), num(env.HARD_MAX_CALL_SECONDS, 240)));
+}
+
+/** The family leg ended without joining: tell the parent kindly instead of leaving them waiting. */
+async function rescueParent(env: Env, row: CallRow): Promise<void> {
+  const info = bridgeInfo(row);
+  if (!info || info.joined || outboundMissing(env).length) return;
+  const parent = await getCall(env.DB, info.parent);
+  const c = await getCheckin(env.DB, info.checkin);
+  if (!parent?.call_sid || !c) return; // if the parent already hung up, Twilio just refuses the update
+  const v = sayVoice(c.lang);
+  const line = bridgeLines(c.lang, c.familyName, toProfile(c, 1).emergency).rescue;
+  const r = await updateCall(twilioCreds(env), parent.call_sid, hangupTwiml(line, v.voice, v.language));
+  console.log(
+    JSON.stringify({ ev: "bridge_rescue", bridge: row.id, parent: info.parent, ok: r.ok, http: r.httpStatus }),
+  );
 }
 
 async function ws(request: Request, env: Env, url: URL): Promise<Response> {
@@ -560,6 +694,7 @@ async function ws(request: Request, env: Env, url: URL): Promise<Response> {
   headers.set("x-call-id", claims.c);
   headers.set("x-checkin", claims.k ?? "");
   headers.set("x-direction", claims.d);
+  headers.set("x-origin", url.origin);
   return stub.fetch(new Request(request.url, { headers }));
 }
 

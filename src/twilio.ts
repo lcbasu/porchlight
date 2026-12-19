@@ -71,6 +71,11 @@ export interface RelayOptions {
   voice: string;
   language: string;
   hints: string;
+  /**
+   * <Connect action>: Twilio requests this URL when the relay session ends, with the
+   * HandoffData from our "end" message. Set only when June may hand the call to a family bridge.
+   */
+  action?: string;
 }
 
 /**
@@ -99,7 +104,87 @@ export function relayTwiml(o: RelayOptions): string {
     .filter(([, v]) => v !== "")
     .map(([k, v]) => `${k}="${xmlEscape(v)}"`)
     .join(" ");
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect><ConversationRelay ${a}/></Connect></Response>`;
+  const action = o.action ? ` action="${xmlEscape(o.action)}" method="POST"` : "";
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect${action}><ConversationRelay ${a}/></Connect></Response>`;
+}
+
+// ---------------------------------------------------------------- family bridge TwiML
+
+const XML = '<?xml version="1.0" encoding="UTF-8"?>';
+
+function say(text: string, voice: string, language?: string): string {
+  const lang = language ? ` language="${language}"` : "";
+  return `<Say voice="${voice}"${lang}>${xmlEscape(text)}</Say>`;
+}
+
+/** Conference room for one parent call. */
+export function roomName(parentCallId: string): string {
+  return `porchlight-${parentCallId}`;
+}
+
+/**
+ * The parent's leg after June hands over: a short line, then a conference that ends when the
+ * parent leaves. While the family phone rings, waitUrl says "still ringing" instead of music.
+ */
+export function parentBridgeTwiml(o: {
+  line: string;
+  voice: string;
+  language?: string;
+  room: string;
+  holdUrl: string;
+  timeLimit: number;
+}): string {
+  return `${XML}<Response>${say(o.line, o.voice, o.language)}<Dial timeLimit="${o.timeLimit}"><Conference beep="false" startConferenceOnEnter="true" endConferenceOnExit="true" waitUrl="${xmlEscape(o.holdUrl)}" waitMethod="POST">${xmlEscape(o.room)}</Conference></Dial><Hangup/></Response>`;
+}
+
+/** waitUrl TwiML: what the parent hears, on a loop, until the family member joins. */
+export function holdTwiml(line: string, voice: string, language?: string): string {
+  return `${XML}<Response>${say(line, voice, language)}<Pause length="6"/></Response>`;
+}
+
+/**
+ * The family member's leg: June explains, and they press 1 to join. A keypress means a person
+ * answered (not voicemail) without paying for answering-machine detection.
+ */
+export function familyBridgeTwiml(o: { intro: string; noAnswer: string; joinUrl: string }): string {
+  const v = "Polly.Joanna-Neural";
+  const gather = `<Gather numDigits="1" timeout="7" action="${xmlEscape(o.joinUrl)}" method="POST">${say(o.intro, v)}</Gather>`;
+  return `${XML}<Response>${gather}${gather}${say(o.noAnswer, v)}<Hangup/></Response>`;
+}
+
+/** The family member pressed 1: into the parent's conference. */
+export function joinTwiml(room: string, timeLimit: number): string {
+  return `${XML}<Response>${say("Connecting you now.", "Polly.Joanna-Neural")}<Dial timeLimit="${timeLimit}"><Conference beep="false" startConferenceOnEnter="true" endConferenceOnExit="true">${xmlEscape(room)}</Conference></Dial><Hangup/></Response>`;
+}
+
+export function hangupTwiml(text?: string, voice = "Polly.Joanna-Neural", language?: string): string {
+  return `${XML}<Response>${text ? say(text, voice, language) : ""}<Hangup/></Response>`;
+}
+
+/**
+ * Redirect a live call to new TwiML (used when the family can't be reached, so the parent
+ * isn't left waiting). https://www.twilio.com/docs/voice/api/call-resource#update-a-call-resource
+ */
+export async function updateCall(
+  creds: TwilioCreds,
+  sid: string,
+  twiml: string,
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: boolean; httpStatus: number }> {
+  const url = `${creds.apiBase.replace(/\/$/, "")}/2010-04-01/Accounts/${encodeURIComponent(creds.accountSid)}/Calls/${encodeURIComponent(sid)}.json`;
+  try {
+    const res = await fetcher(url, {
+      method: "POST",
+      headers: {
+        authorization: `Basic ${btoa(`${creds.accountSid}:${creds.authToken}`)}`,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ Twiml: twiml }),
+    });
+    return { ok: res.ok, httpStatus: res.status };
+  } catch {
+    return { ok: false, httpStatus: 0 };
+  }
 }
 
 /** Short spoken message and hang up: used when a cap is hit, so no relay session (or LLM) starts. */

@@ -29,6 +29,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const expected = new Map();
 const created = [];
+/** Live-call updates (POST /Calls/{sid}.json): the family-bridge rescue. */
+const updated = [];
 function expectCall(to) {
   return new Promise((resolve) => expected.set(to, resolve));
 }
@@ -40,13 +42,18 @@ function startMockTwilio() {
       body += d;
     });
     req.on("end", () => {
-      const m = /^\/2010-04-01\/Accounts\/([^/]+)\/Calls\.json$/.exec(req.url ?? "");
+      const m = /^\/2010-04-01\/Accounts\/([^/]+)\/Calls(?:\/([^/]+))?\.json$/.exec(req.url ?? "");
       const auth = req.headers.authorization ?? "";
       if (!m || req.method !== "POST" || auth !== `Basic ${Buffer.from(`${m[1]}:${AUTH}`).toString("base64")}`) {
         res.writeHead(401, { "content-type": "application/json" });
         return res.end(JSON.stringify({ code: 20003, message: "Authenticate" }));
       }
       const form = new URLSearchParams(body);
+      if (m[2]) {
+        updated.push({ sid: m[2], ...Object.fromEntries(form) });
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ sid: m[2], status: "in-progress" }));
+      }
       const params = Object.fromEntries(form);
       params.StatusCallbackEvent = form.getAll("StatusCallbackEvent");
       const sid = `CA${crypto.randomUUID().replace(/-/g, "")}`;
@@ -183,6 +190,16 @@ async function demoCall(phone, extra = {}) {
   const tw = await pending;
   const call = await tw.answer();
   return { r, tw, call };
+}
+
+/** A webhook exactly as Twilio would send it (signed). */
+async function twilioPost(url, params) {
+  const res = await fetch(url, {
+    method: "POST",
+    body: new URLSearchParams(params),
+    headers: { "X-Twilio-Signature": sign(AUTH, url, params) },
+  });
+  return { status: res.status, text: await res.text() };
 }
 
 async function dash(token) {
@@ -340,6 +357,7 @@ async function main() {
     const s = await call.ask("well i fell in the kitchen this morning");
     assert.match(s.text, /call 911 straight away/);
     assert.match(s.text, /urgent for Priya/);
+    assert.doesNotMatch(s.text, /ring Priya/, "no family number, so no bridge offer");
     assert.ok(s.ttftMs < 400, `safety line must be instant, got ${s.ttftMs}`);
     const live = await until(async () => {
       const c = (await dash(r.dash)).calls.find((x) => x.id === r.callId);
@@ -355,6 +373,103 @@ async function main() {
     assert.equal(c.summary.urgent, true);
     assert.ok(c.summary.flags.some((f) => f.kind === "fall" && f.urgent));
     return `${s.ttftMs.toFixed(0)} ms to the safety line`;
+  });
+
+  await test("family bridge: a fall, June offers to ring Priya, the parent says yes, Priya presses 1 and joins", async () => {
+    const family = num(21);
+    const { r, tw, call } = await demoCall(num(20), { familyPhone: family });
+    const action = /<Connect action="([^"]+)"/.exec(tw.params.Twiml)?.[1]?.replace(/&amp;/g, "&");
+    assert.equal(action, `${base}/twilio/after?c=${r.callId}`);
+    const offer = await call.ask("oh dear, i fell in the hallway this morning");
+    assert.match(offer.text, /call 911 straight away/);
+    assert.match(offer.text, /Would you like me to ring Priya right now and put them on the line with us\?$/);
+    assert.ok(offer.ttftMs < 400, `offer must be instant, got ${offer.ttftMs}`);
+    const ringing = expectCall(family);
+    const yes = await call.ask("yes please");
+    assert.match(yes.text, /I'm ringing Priya now/);
+    const fam = await ringing;
+    assert.equal(fam.params.From, FROM);
+    assert.match(fam.params.Twiml, /<Gather numDigits="1"/);
+    assert.match(fam.params.Twiml, /calling about Margaret\. On their check-in call just now they mentioned a fall/);
+    assert.match(fam.params.StatusCallback, /\/twilio\/status\?c=/);
+    const joinUrl = /action="([^"]+\/twilio\/bridge\?b=[^"]+)"/.exec(fam.params.Twiml)?.[1]?.replace(/&amp;/g, "&");
+    assert.ok(joinUrl);
+    const end = await call.waitEnd(20000);
+    const handoff = JSON.parse(end.handoffData);
+    assert.equal(handoff.reason, "bridge");
+    // Twilio asks the <Connect action> what comes next: the parent waits in the conference.
+    const after = await twilioPost(action, { CallSid: tw.sid, HandoffData: end.handoffData, SessionStatus: "ended" });
+    assert.equal(after.status, 200);
+    assert.match(after.text, /Connecting you to Priya now/);
+    const room = `porchlight-${r.callId}`;
+    assert.match(after.text, new RegExp(`endConferenceOnExit="true"[^>]*>${room}</Conference>`));
+    assert.match(after.text, /waitUrl="[^"]+\/twilio\/hold\?l=en"/);
+    const holdUrl = `${base}/twilio/hold?l=en`;
+    assert.match((await twilioPost(holdUrl, { CallSid: tw.sid })).text, /Still ringing your family/);
+    // Priya picks up and presses 1.
+    await fam.status("in-progress");
+    const join = await twilioPost(joinUrl, { CallSid: fam.sid, Digits: "1" });
+    assert.match(join.text, new RegExp(`<Conference[^>]*>${room}</Conference>`));
+    await fam.status("completed", { CallDuration: "45" });
+    await sleep(300);
+    assert.ok(!updated.some((u) => u.sid === tw.sid), "a joined bridge needs no rescue");
+    await call.waitClosed();
+    const c = await finalSummary(r.dash, r.callId);
+    assert.ok(c.summary.flags.some((f) => /June rang them/.test(f.detail)));
+    assert.equal(c.summary.urgent, true);
+  });
+
+  await test("family bridge: Priya doesn't pick up, so the parent hears a kind message instead of waiting", async () => {
+    const family = num(23);
+    const { r, tw, call } = await demoCall(num(22), { familyPhone: family });
+    await call.ask("i've fallen and i can't get up");
+    const ringing = expectCall(family);
+    await call.ask("yes");
+    const fam = await ringing;
+    const end = await call.waitEnd(20000);
+    await twilioPost(`${base}/twilio/after?c=${r.callId}`, { CallSid: tw.sid, HandoffData: end.handoffData });
+    await fam.status("no-answer");
+    const rescue = await until(async () => updated.find((u) => u.sid === tw.sid), 5000);
+    assert.match(rescue.Twiml, /I couldn&apos;t reach Priya just now\. It&apos;s marked urgent/);
+    assert.match(rescue.Twiml, /<Hangup\/>/);
+  });
+
+  await test("family bridge webhooks: unsigned refused; a normal end just hangs up", async () => {
+    const unsigned = await fetch(`${base}/twilio/after?c=x`, { method: "POST", body: new URLSearchParams({}) });
+    assert.equal(unsigned.status, 403);
+    const normal = await twilioPost(`${base}/twilio/after?c=x`, { HandoffData: '{"reason":"goodbye"}' });
+    assert.match(normal.text, /<Response><Hangup\/><\/Response>/);
+    const forgedJoin = await fetch(`${base}/twilio/bridge?b=x`, {
+      method: "POST",
+      body: new URLSearchParams({ Digits: "1" }),
+    });
+    assert.equal(forgedJoin.status, 403);
+  });
+
+  await test("Spanish: June speaks Spanish, and a fall gets the Spanish safety line at once", async () => {
+    const { tw, call } = await demoCall(num(24), { lang: "es", opener: "ignored in Spanish" });
+    assert.match(tw.params.Twiml, /language="es-US"/);
+    assert.match(tw.params.Twiml, /voice="uDhfdG2VwEjWZ4JYzggn"/);
+    assert.match(call.greeting, /^¡Hola, Margaret! Soy June, la llamada diaria que Priya preparó para usted/);
+    const s = await call.ask("ay, me caí en la cocina esta mañana");
+    assert.match(s.text, /Si se lastimó, o está pasando ahora mismo, cuelgue y llame al 911 enseguida/);
+    assert.match(s.text, /¿Está a salvo en este momento\?$/);
+    assert.ok(s.ttftMs < 400);
+    call.hangup();
+    return `${s.ttftMs.toFixed(0)} ms`;
+  });
+
+  await test("Hindi: Devanagari greeting, Hindi voice, and the Hindi safety line with India's numbers", async () => {
+    const pending = expectCall("+919812345678");
+    const r = await demo("+91 98123 45678", { lang: "hi" });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const tw = await pending;
+    assert.match(tw.params.Twiml, /language="hi-IN"/);
+    const call = await tw.answer();
+    assert.match(call.greeting, /^नमस्ते Margaret जी! मैं जून हूँ/);
+    const s = await call.ask("मैं आज सुबह बाथरूम में गिर गई");
+    assert.match(s.text, /तुरंत 112 पर कॉल कीजिए/);
+    call.hangup();
   });
 
   await test("missed medicines three days running becomes an urgent flag", async () => {

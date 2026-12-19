@@ -1,6 +1,7 @@
 // June: the voice on the Porchlight line. Prompt builder, greetings and fixed lines. Pure.
 
 import { ITEMS, type ItemKey } from "./care";
+import { greetingIn, LANG_META, type Lang, LINES_BY_LANG } from "./lang";
 
 export interface Profile {
   parentName: string;
@@ -15,6 +16,10 @@ export interface Profile {
   calls: number;
   emergency: string;
   cc: string;
+  /** The language June speaks with this parent. */
+  lang: Lang;
+  /** A family number is on file, so June can offer to ring them on a red flag. */
+  canBridge: boolean;
 }
 
 export const HINTS = "June, Porchlight, medicines, tablets, pills, breakfast, lunch, dinner, slept, garden, doctor";
@@ -24,19 +29,32 @@ export function greeting(p: Profile | null, direction: "out" | "in"): string {
   if (!p) {
     return "Hello, this is June on the Porchlight line, a daily check-in call for older parents. I don't know this number, so I won't keep any notes, but I'm happy to have a little chat. Who am I speaking to?";
   }
-  if (direction === "in") {
-    return `Hello ${p.parentName}, it's June. How lovely to hear from you. Would you like a chat, or shall I pass a message on to ${p.familyName}?`;
-  }
-  if (p.calls === 0) {
-    return `Hello ${p.parentName}! This is June, the daily check-in call ${p.familyName} set up for you. I'm an automated voice, just here for a little chat. How are you today?`;
-  }
-  const opener = p.opener ? ` ${p.opener}` : " How are you today?";
-  return `Hello ${p.parentName}, it's June again, for our little chat.${opener}`;
+  return greetingIn(p.lang, p, direction);
+}
+
+/** How June must speak in a language other than English (prompt text stays English). */
+function languageRule(lang: Lang): string {
+  if (lang === "hi")
+    return "\n\nLanguage: speak ONLY in Hindi, written in Devanagari script. Use simple, everyday spoken Hindi (Hindustani) and the respectful आप, not formal Sanskritised words. You are a woman (बोल रही हूँ, करूँगी). Even if they mix in English words, reply in Hindi.";
+  if (lang === "es")
+    return "\n\nLanguage: speak ONLY in Spanish. Use simple, warm, everyday Latin American Spanish and the respectful usted. Even if they mix in English words, reply in Spanish.";
+  return "";
+}
+
+/** Fixed lines in the parent's language (English when unknown). */
+export function linesFor(p: Profile | null) {
+  return LINES_BY_LANG[p?.lang ?? "en"];
 }
 
 export function systemPrompt(
   p: Profile | null,
-  o: { remaining: ItemKey[]; turn: number; elapsedSec: number; flagged: string[]; direction: "out" | "in" },
+  o: {
+    remaining: ItemKey[];
+    turn: number;
+    elapsedSec: number;
+    flagged: string[];
+    direction: "out" | "in";
+  },
 ): string {
   if (!p) {
     return `You are June, a warm, unhurried voice on the Porchlight phone line, a daily check-in service for older parents who live alone. This caller's number is not registered, so you keep no notes. Chat kindly for a minute or two. If they want to set up check-ins, say a family member can do it on the Porchlight website. If they sincerely ask, say you are an automated voice, an AI.
@@ -72,7 +90,7 @@ About ${p.parentName}: ${remembered || "This is your first call."}
 Today's check-in still to cover: ${o.remaining.length ? o.remaining.map((k) => ITEMS[k].label.toLowerCase()).join(", ") : "nothing, all covered"}.
 The call has run ${Math.round(o.elapsedSec)} seconds; aim to finish warmly by about three minutes.
 
-What to do in this reply: ${step}`;
+What to do in this reply: ${step}${languageRule(p.lang)}`;
 }
 
 function RULES(level: "simple" | "everyday"): string {
@@ -95,7 +113,8 @@ export function wrapUpDirective(p: Profile | null, direction: "out" | "in"): str
     direction === "in"
       ? `Say you'll pass everything on to ${p.familyName}.`
       : `Say you'll let ${p.familyName} know how they are, and that you'll ring again tomorrow.`;
-  return `The call is ending now. In at most three short sentences: thank ${p.parentName} warmly using one thing they said today, ${fam} Then say goodbye. Do not ask any question.`;
+  const lang = p.lang === "en" ? "" : ` Speak in ${LANG_META[p.lang].name}.`;
+  return `The call is ending now. In at most three short sentences: thank ${p.parentName} warmly using one thing they said today, ${fam} Then say goodbye. Do not ask any question.${lang}`;
 }
 
 export const FILLERS = ["Mm. ", "Ah. ", "Oh, I see. ", "Right. "] as const;

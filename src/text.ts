@@ -8,11 +8,17 @@ const OPT_OUT =
   /\b(stop (calling|ringing|phoning)( me)?|(don'?t|do not) (call|ring|phone) (me )?(again|any ?more)|unsubscribe|no more (calls|check-?ins))\b/i;
 
 /** Classify a final transcript. Speech-to-text gives us words, so "gibberish" means nothing usable. */
+/** The same intents in Spanish and Hindi (no \b: it is ASCII-only in JS regexes). */
+const GOODBYE_INTL =
+  /adi[oó]s|hasta luego|hasta mañana|nos vemos|chao|chau|अलविदा|फिर मिलेंगे|बाद में बात|फ़ोन रखती|फोन रखती|फ़ोन रखता|फोन रखता|बाय/iu;
+const OPT_OUT_INTL =
+  /no (?:me )?(?:vuelva a llamar|llame m[aá]s|llames m[aá]s)|deje de llamar(?:me)?|deja de llamar(?:me)?|ya no me llame|फ़ोन मत कर|फोन मत कर|कॉल मत कर|दोबारा फ़ोन मत|दोबारा फोन मत|अब फ़ोन मत|अब फोन मत/iu;
+
 export function classify(utterance: string): Intent {
   const text = utterance.trim();
   if (isGibberish(text)) return "gibberish";
-  if (OPT_OUT.test(text)) return "optout";
-  if (GOODBYE.test(text) && wordCount(text) <= 12) return "goodbye";
+  if (OPT_OUT.test(text) || OPT_OUT_INTL.test(text)) return "optout";
+  if ((GOODBYE.test(text) || GOODBYE_INTL.test(text)) && wordCount(text) <= 12) return "goodbye";
   return "talk";
 }
 
