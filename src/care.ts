@@ -184,7 +184,7 @@ export function mergeFlags(...lists: Flag[][]): Flag[] {
 export function normalizeSummary(
   raw: Record<string, unknown> | null,
   checklist: ItemKey[],
-  heard: { flags: Flag[]; covered: ItemKey[] },
+  heard: { flags: Flag[]; covered: ItemKey[]; parentLines?: string[] },
 ): Summary {
   const j = raw ?? {};
   const itemsIn = (j.items && typeof j.items === "object" ? j.items : {}) as Record<string, unknown>;
@@ -215,13 +215,40 @@ export function normalizeSummary(
     headline: str(j.headline, 160) || "Check-in call",
     items,
     mood: { label, note: str(moodIn.note, 160) },
-    quotes: strList(j.quotes, 2, 160),
+    quotes: heard.parentLines
+      ? strList(j.quotes, 4, 160)
+          .filter((q) => grounded(q, heard.parentLines ?? [], 0.7))
+          .slice(0, 2)
+      : strList(j.quotes, 2, 160),
     flags,
     message,
-    followUps: strList(j.followUps, 3, 120),
+    followUps: heard.parentLines
+      ? strList(j.followUps, 3, 120).filter((f) => grounded(f, heard.parentLines ?? [], 0.5))
+      : strList(j.followUps, 3, 120),
     opener: str(j.opener, 160) || null,
     urgent: flags.some((f) => f.urgent),
   };
+}
+
+const STOP = new Set(
+  "about after again also back been from have just like more much over really some still that them then they this very what when will with would your their there these those today".split(
+    " ",
+  ),
+);
+
+function contentWords(t: string): string[] {
+  return (t.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !STOP.has(w));
+}
+
+/**
+ * True if enough of the note's content words (matched on their first five letters) were said by
+ * the parent. Keeps the model from "remembering" things nobody said.
+ */
+export function grounded(note: string, parentLines: string[], share: number): boolean {
+  const words = contentWords(note);
+  if (!words.length) return false;
+  const heard = new Set(contentWords(parentLines.join(" ")).map((w) => w.slice(0, 5)));
+  return words.filter((w) => heard.has(w.slice(0, 5))).length / words.length >= share;
 }
 
 const CONCERN =

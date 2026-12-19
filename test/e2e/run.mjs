@@ -322,7 +322,7 @@ async function main() {
     await call.waitClosed();
     await tw.status("completed", { CallDuration: "20" });
     const d = await dash(memo.dash);
-    assert.ok(d.checkin.memory.includes("how the garden is coming along"));
+    assert.deepEqual(d.checkin.memory, ["the garden and her roses"]);
   });
 
   await test("red flag: a fall gets the 911 safety line at once and an urgent mark mid-call", async () => {

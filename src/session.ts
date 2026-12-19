@@ -698,7 +698,7 @@ Keys:
 "quotes": up to 2 short exact phrases ${p.parentName} said that the family would like to hear.
 "flags": list of {"kind": "fall" | "chest_pain" | "breathing" | "stroke" | "confusion" | "distress" | "missed_meds" | "other", "detail": short, "urgent": true or false}; only real concerns; urgent if the family should act today.
 "message": a message ${p.parentName} asked to pass on to the family, or null.
-"followUps": up to 3 short notes about ${p.parentName}'s life worth remembering for next time, 3 to 8 words each, written as facts not questions (for example "knee sore after the walk to the market"). Leave out the checklist items themselves.
+"followUps": up to 3 short notes about ${p.parentName}'s life worth remembering for next time, 3 to 8 words each, written as plain facts in ${p.parentName}'s own words, not questions. Only things ${p.parentName} actually said; [] if none. Leave out the checklist items themselves.
 "opener": one warm, short question June can open the next call with, about something ${p.parentName} mentioned, or null.
 Use only what ${p.parentName} actually said. Never invent anything. Never give medical advice.`,
           },
@@ -707,7 +707,9 @@ Use only what ${p.parentName} actually said. Never invent anything. Never give m
         380,
       );
       const parsed = parseJsonObject(text);
-      const summary = parsed ? normalizeSummary(parsed, p.checklist, s) : null;
+      const summary = parsed
+        ? normalizeSummary(parsed, p.checklist, { flags: s.flags, covered: s.covered, parentLines: s.parentLines })
+        : null;
       if (summary) summary.source = "model";
       console.log(JSON.stringify({ ev: "summary", phase, call: s.callId, parsed: !!parsed, model }));
       return { summary, neurons: neurons(model, usage) };

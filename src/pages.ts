@@ -82,6 +82,8 @@ section.band{padding:56px 0;border-top:1px solid var(--rule)}
 footer{padding:36px 0 60px;color:var(--ink3);font-size:14px;border-top:1px solid var(--rule)}
 .callrow{background:var(--card);border-radius:18px;padding:20px;margin-top:14px}
 .callrow.urgent{box-shadow:0 0 0 2px var(--badbg)}
+.sample{margin-top:30px;max-width:540px;padding:22px}
+.sample .sum{border-top:0;padding-top:0}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 `;
 
@@ -118,6 +120,10 @@ export function homePage(env: Env): string {
     <h1>Someone kind <em>checks in</em>, every single day.</h1>
     <p class="lede">June rings your mum or dad at the time you choose and has an unhurried three-minute chat about meals, medicines, sleep and mood. She remembers yesterday, notices when something's wrong, and tells you how they really are. No app, no screen: just their own phone.</p>
     ${phone ? `<div class="line"><span>Parents can ring June any time</span><a href="tel:${phone.replace(/\s/g, "")}"><b>${phone}</b></a></div>` : ""}
+    <div class="card sample" aria-label="Sample summary">
+      <div class="meta">What Priya sees after the call · sample</div>
+      <div id="sample"></div>
+    </div>
   </div>
   <div class="card glow" id="try">
     <h2>Get a check-in call now</h2>
@@ -259,6 +265,7 @@ function liveHtml(call,checklist,started){
 
 const HOME_JS = `
 startPow();
+$("sample").innerHTML=summaryHtml({headline:"Margaret's in good spirits, but slept badly",items:{meals:{status:"ok",note:"Toast and tea for breakfast"},medicines:{status:"ok",note:"Took her tablets with breakfast"},sleep:{status:"concern",note:"Kept waking in the night"},mood:{status:"ok",note:"A bit tired, cheerful"}},mood:{label:"okay",note:"Tired but chatty"},quotes:["I might do a bit of work on my roses this afternoon."],flags:[],message:null,opener:"How did the roses look after your work on them?"},["meals","medicines","sleep","mood"]);
 api("/api/status").then(s=>{if(!s.outbound){const o=$("offline");o.textContent=s.message||"Outbound calls are switched off right now.";o.hidden=false;$("go").disabled=true}});
 $("pretendHistory").addEventListener("change",e=>{$("historyBox").hidden=!e.target.checked});
 let started=0,inProgressAt=0;

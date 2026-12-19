@@ -55,6 +55,18 @@ describe("checklist coverage", () => {
 });
 
 describe("family summary", () => {
+  it("drops memories and quotes the parent never said", () => {
+    const s = normalizeSummary(
+      {
+        quotes: ["the roses are out", "I love my new cane"],
+        followUps: ["slipped in the garden", "knee sore after the walk to the market", "still using the cane"],
+      },
+      ["meals"],
+      { flags: [], covered: [], parentLines: ["I slipped in the garden yesterday", "the roses are out"] },
+    );
+    expect(s.followUps).toEqual(["slipped in the garden"]);
+    expect(s.quotes).toEqual(["the roses are out"]);
+  });
   it("coerces model JSON and keeps flags heard live", () => {
     const s = normalizeSummary(
       {

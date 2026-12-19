@@ -232,7 +232,7 @@ function mockExtract(messages: Msg[]): string {
     quotes: lines.filter((l) => l.split(" ").length >= 4).slice(0, 2),
     flags: [],
     message,
-    followUps: lines.length ? ["how the garden is coming along"] : [],
+    followUps: lines.length ? ["the garden and her roses"] : [],
     opener: lines.length ? "How is the garden coming along?" : null,
   });
 }
