@@ -3,6 +3,7 @@
 
 import { randomToken, unseal } from "./crypto";
 import { type Env, num, outboundMissing } from "./env";
+import { LANG_META, type Lang } from "./lang";
 import { greeting, HINTS, type Profile } from "./persona";
 import { COUNTRIES, checkPhone, reserveCents } from "./phone";
 import {
@@ -15,8 +16,9 @@ import {
   setCallSid,
   setCallStatus,
   utcDay,
+  writeBridgeInfo,
 } from "./store";
-import { createCall, explainTwilioError, relayTwiml, signWsToken } from "./twilio";
+import { createCall, explainTwilioError, familyBridgeTwiml, relayTwiml, signWsToken } from "./twilio";
 
 export function toProfile(c: Checkin, priorCalls: number): Profile {
   const country = COUNTRIES.find((x) => x.iso === c.country);
@@ -32,7 +34,20 @@ export function toProfile(c: Checkin, priorCalls: number): Profile {
     calls: priorCalls,
     emergency: country?.emergency ?? "112",
     cc: country?.cc ?? "",
+    lang: c.lang,
+    canBridge: !!c.familyPhoneEnc,
   };
+}
+
+/** Conversation Relay language and voice for the parent's language. */
+export function relayVoice(env: Env, lang: Lang): { language: string; voice: string } {
+  const m = LANG_META[lang];
+  return { language: m.code ?? env.LANGUAGE, voice: m.voice ?? env.VOICE };
+}
+
+/** The family bridge is possible only with a family number on file and every Twilio secret set. */
+export function bridgeReady(env: Env, c: Checkin): boolean {
+  return !!c.familyPhoneEnc && outboundMissing(env).length === 0 && !!env.DATA_KEY;
 }
 
 export type DialResult = { ok: true; callId: string } | { ok: false; status: number; error: string; code?: string };
@@ -132,9 +147,9 @@ export async function placeCall(
     wsUrl: `${wsBase}/ws?t=${token}`,
     greeting: greeting(profile, "out"),
     ttsProvider: env.TTS_PROVIDER,
-    voice: env.VOICE,
-    language: env.LANGUAGE,
+    ...relayVoice(env, c.lang),
     hints: `${HINTS}, ${c.parentName}, ${c.familyName}`,
+    action: bridgeReady(env, c) ? `${origin}/twilio/after?c=${callId}` : undefined,
   });
   const res = await createCall(
     {
@@ -170,4 +185,82 @@ export async function placeCall(
     JSON.stringify({ ev: "dial", call: callId, sid: res.sid, country: check.country.iso, cents, kind: c.kind }),
   );
   return { ok: true, callId };
+}
+
+export type BridgeResult = { ok: true; bridgeId: string } | { ok: false; error: string };
+
+/**
+ * Ring the family member for a red flag. Same guards as any outbound call: every Twilio secret,
+ * the daily call cap and a worst-case cost reservation. The family leg is its own calls row
+ * (direction 'bridge', no checkin_id, so it never shows as a check-in) whose status callbacks
+ * settle the reservation and rescue the parent if nobody joins.
+ */
+export async function placeBridge(
+  env: Env,
+  c: Checkin,
+  parentCallId: string,
+  origin: string,
+  /** Family-facing words, e.g. "mentioned a fall" ("On their check-in call just now they ..."). */
+  reason: string,
+  now: number,
+): Promise<BridgeResult> {
+  if (!bridgeReady(env, c)) return { ok: false, error: "bridge off" };
+  const phone = await unseal(env.DATA_KEY as string, c.familyPhoneEnc as string);
+  const check = phone ? checkPhone(phone) : null;
+  if (!phone || !check?.ok) return { ok: false, error: "family number can't be called" };
+  const day = utcDay(now);
+  const hardSec = num(env.HARD_MAX_CALL_SECONDS, 240);
+  const cents = reserveCents(check.country, hardSec);
+  if ((await bump(env.DB, day, "out", 1)) > num(env.MAX_OUTBOUND_DAY, 20)) {
+    await bump(env.DB, day, "out", -1);
+    return { ok: false, error: "daily call cap" };
+  }
+  if ((await bump(env.DB, day, "out_cents", cents)) > num(env.OUTBOUND_BUDGET_CENTS, 600)) {
+    await bump(env.DB, day, "out_cents", -cents);
+    await bump(env.DB, day, "out", -1);
+    return { ok: false, error: "daily budget" };
+  }
+  const bridgeId = randomToken(16);
+  await insertCall(env.DB, {
+    id: bridgeId,
+    checkinId: null,
+    direction: "bridge",
+    phoneKey: null,
+    status: "queued",
+    reservedCents: cents,
+    createdAt: now,
+  });
+  await writeBridgeInfo(env.DB, bridgeId, { parent: parentCallId, checkin: c.id, joined: false });
+  const base = origin.replace(/\/$/, "");
+  const res = await createCall(
+    {
+      accountSid: env.TWILIO_ACCOUNT_SID as string,
+      authToken: env.TWILIO_AUTH_TOKEN as string,
+      apiBase: env.TWILIO_API_BASE || "https://api.twilio.com",
+    },
+    {
+      to: check.e164,
+      from: (env.TWILIO_FROM_NUMBER as string).replace(/[^\d+]/g, ""),
+      twiml: familyBridgeTwiml({
+        intro: `Hello ${c.familyName}, this is June from Porchlight, calling about ${c.parentName}. On their check-in call just now they ${reason}, and they asked me to put you through. Press 1 to talk to ${c.parentName} now.`,
+        noAnswer: `I'll mark this urgent on your Porchlight page. Please call ${c.parentName} as soon as you can. Goodbye.`,
+        joinUrl: `${base}/twilio/bridge?b=${bridgeId}`,
+      }),
+      statusCallback: `${base}/twilio/status?c=${bridgeId}`,
+      timeLimit: hardSec,
+      timeout: num(env.RING_SECONDS, 25),
+    },
+  );
+  if (!res.ok) {
+    console.error(
+      JSON.stringify({ ev: "bridge_create_failed", bridge: bridgeId, http: res.httpStatus, code: res.code }),
+    );
+    await setCallStatus(env.DB, bridgeId, "failed", now);
+    await bump(env.DB, day, "out_cents", -cents);
+    await bump(env.DB, day, "out", -1);
+    return { ok: false, error: explainTwilioError(res.code) };
+  }
+  await setCallSid(env.DB, bridgeId, res.sid);
+  console.log(JSON.stringify({ ev: "bridge_dial", bridge: bridgeId, parent: parentCallId, sid: res.sid, cents }));
+  return { ok: true, bridgeId };
 }

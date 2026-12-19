@@ -141,6 +141,10 @@ export function homePage(env: Env): string {
       <input id="enjoys" type="text" value="her roses, the cricket" maxlength="160">
       <label for="level">How June speaks</label>
       <select id="level"><option value="everyday">Everyday, like a kind neighbour</option><option value="simple">Simple words, short sentences</option></select>
+      <label for="lang">June speaks <span class="help">the family summary is always in English</span></label>
+      <select id="lang"><option value="en">English</option><option value="hi">Hindi (हिन्दी)</option><option value="es">Spanish (Español)</option></select>
+      <label for="familyPhone">A second phone for "your" side <span class="help">optional: on a red flag June offers to ring it and patch you in</span></label>
+      <input id="familyPhone" type="tel" inputmode="tel" placeholder="+1 415 555 0199">
       <label class="check"><input type="checkbox" id="pretendHistory" checked> Pretend June has called before (shows memory)</label>
       <div id="historyBox">
         <label for="opener">June opens with <span class="help">a follow-up from "yesterday"</span></label>
@@ -148,10 +152,10 @@ export function homePage(env: Env): string {
         <label class="check"><input type="checkbox" id="missedMeds"> They missed their medicines the last two days (forget them again today to see the alert)</label>
       </div>
       <div class="hp" aria-hidden="true"><label>Website<input id="website" type="text" tabindex="-1" autocomplete="off"></label></div>
-      <label class="check"><input type="checkbox" id="consent"> This is my number (or I have permission) and I agree to one automated call.</label>
+      <label class="check"><input type="checkbox" id="consent"> These numbers are mine (or I have permission) and I agree to automated calls to them.</label>
       <button class="btn wide" id="go" type="submit">Call me now</button>
       <div class="err" id="err" role="alert"></div>
-      <p class="small">One call, at most 4 minutes. Try: talk over June, say you forgot your tablets, mention a fall, or ask her to stop calling.</p>
+      <p class="small">One call, at most 4 minutes. Try: talk over June, say you forgot your tablets, mention a fall (with a second phone, say yes when she offers to ring "you"), or ask her to stop calling.</p>
     </form>
     <div id="livebox" hidden></div>
   </div>
@@ -204,6 +208,10 @@ export function setupPage(env: Env): string {
       <label for="notes">A note for June <span class="help">optional</span></label><input id="notes" type="text" placeholder="Evening tablets are at 8pm. Hard of hearing on the left." maxlength="200">
       <label for="level">How June speaks</label>
       <select id="level"><option value="everyday">Everyday, like a kind neighbour</option><option value="simple">Simple words, short sentences</option></select>
+      <label for="lang">June speaks <span class="help">the family summary is always in English</span></label>
+      <select id="lang"><option value="en">English</option><option value="hi">Hindi (हिन्दी)</option><option value="es">Spanish (Español)</option></select>
+      <label for="familyPhone">Your phone, for emergencies <span class="help">optional: on a red flag June offers to ring you and connect you to the call</span></label>
+      <input id="familyPhone" type="tel" inputmode="tel" placeholder="+44 7700 900456">
       <div class="hp" aria-hidden="true"><label>Website<input id="website" type="text" tabindex="-1" autocomplete="off"></label></div>
       <label class="check"><input type="checkbox" id="consent"> My parent knows about these calls and is happy to get them.</label>
       <button class="btn wide" id="go" type="submit">Start daily check-ins</button>
@@ -274,7 +282,7 @@ $("demo").addEventListener("submit",async e=>{
   if(!$("consent").checked){err.textContent="Please tick the box to confirm the number is yours.";return}
   const go=$("go");go.disabled=true;go.textContent="Getting ready…";
   const p=await pow;if(!p){err.textContent="The bot check didn't load. Reload the page.";go.disabled=false;go.textContent="Call me now";return}
-  const body={phone:$("phone").value,parentName:$("parentName").value,familyName:$("familyName").value,checklist:picked(),enjoys:$("enjoys").value,level:$("level").value,pretendHistory:$("pretendHistory").checked,opener:$("pretendHistory").checked?$("opener").value:"",missedMeds:$("missedMeds").checked,consent:true,website:$("website").value,...p};
+  const body={phone:$("phone").value,parentName:$("parentName").value,familyName:$("familyName").value,checklist:picked(),enjoys:$("enjoys").value,level:$("level").value,lang:$("lang").value,familyPhone:$("familyPhone").value,pretendHistory:$("pretendHistory").checked,opener:$("pretendHistory").checked?$("opener").value:"",missedMeds:$("missedMeds").checked,consent:true,website:$("website").value,...p};
   const r=await api("/api/demo",{method:"POST",body:JSON.stringify(body)});
   if(!r.ok){err.textContent=r.error||"Something went wrong.";go.disabled=false;go.textContent="Call me now";startPow();return}
   started=Date.now();const checklist=picked();
@@ -298,7 +306,7 @@ $("setup").addEventListener("submit",async e=>{
   if(!$("consent").checked){err.textContent="Please confirm your parent is happy to get these calls.";return}
   const go=$("go");go.disabled=true;
   const p=await pow;if(!p){err.textContent="The bot check didn't load. Reload the page.";go.disabled=false;return}
-  const body={phone:$("phone").value,parentName:$("parentName").value,familyName:$("familyName").value,checklist:picked(),enjoys:$("enjoys").value,notes:$("notes").value,level:$("level").value,callTime:$("callTime").value,tz:$("tz").value,consent:true,website:$("website").value,...p};
+  const body={phone:$("phone").value,parentName:$("parentName").value,familyName:$("familyName").value,checklist:picked(),enjoys:$("enjoys").value,notes:$("notes").value,level:$("level").value,lang:$("lang").value,familyPhone:$("familyPhone").value,callTime:$("callTime").value,tz:$("tz").value,consent:true,website:$("website").value,...p};
   const r=await api("/api/checkins",{method:"POST",body:JSON.stringify(body)});
   if(!r.ok){err.textContent=r.error||"Something went wrong.";go.disabled=false;startPow();return}
   const link=location.origin+"/d/"+r.dash;$("setup").hidden=true;const d=$("done");d.hidden=false;

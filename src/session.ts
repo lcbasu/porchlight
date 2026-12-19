@@ -19,10 +19,11 @@ import {
   safetyLine,
   touchedItems,
 } from "./care";
-import { toProfile } from "./dial";
+import { bridgeReady, placeBridge, toProfile } from "./dial";
 import { type Env, num } from "./env";
+import { bridgeLines, consent, LANG_META } from "./lang";
 import { complete, type Hedged, hedge, type Msg, neurons, streamChat } from "./llm";
-import { FILLERS, greeting, LINES, type Profile, pick, systemPrompt, wrapUpDirective } from "./persona";
+import { greeting, linesFor, type Profile, pick, systemPrompt, wrapUpDirective } from "./persona";
 import {
   addNeurons,
   countPriorCalls,
@@ -75,6 +76,13 @@ interface CallState {
   /** Emergency kinds the next model reply must stay with. */
   pendingFlags: string[];
   optOut: boolean;
+  /** Family bridge: offered on a red flag, asked once more if unclear, then dialing / declined / failed. */
+  bridge: "none" | "offered" | "asked" | "dialing" | "declined" | "failed";
+  bridgeId: string | null;
+  /** The emergency the bridge is for (family-facing words). */
+  bridgeReason: string;
+  /** Public origin, for Twilio callbacks on the family leg. */
+  origin: string;
   parentLines: string[];
   extractedAtTurn: number;
   finalWritten: boolean;
@@ -134,6 +142,12 @@ export class CheckinSession extends DurableObject<Env> {
       alerted: [],
       pendingFlags: [],
       optOut: false,
+      bridge: "none",
+      bridgeId: null,
+      bridgeReason: "",
+      origin: /^https?:\/\/[\w.:-]+$/.test(request.headers.get("x-origin") ?? "")
+        ? (request.headers.get("x-origin") as string)
+        : (this.env.PUBLIC_BASE ?? ""),
       parentLines: [],
       extractedAtTurn: 0,
       finalWritten: false,
@@ -251,7 +265,10 @@ export class CheckinSession extends DurableObject<Env> {
     const s = await this.state();
     if (s.checkinId) {
       const c = await getCheckin(this.env.DB, s.checkinId);
-      if (c) s.profile = toProfile(c, await countPriorCalls(this.env.DB, c.id, s.callId));
+      if (c) {
+        s.profile = toProfile(c, await countPriorCalls(this.env.DB, c.id, s.callId));
+        s.profile.canBridge = bridgeReady(this.env, c) && !!s.origin;
+      }
     }
     const spent = await neuronsToday(this.env.DB, Date.now());
     if (spent >= num(this.env.NEURON_SOFT_BUDGET, 2500)) s.model = this.env.FALLBACK_MODEL;
@@ -279,6 +296,8 @@ export class CheckinSession extends DurableObject<Env> {
     const echo = overlap >= 0.7;
     const backchannel = isBackchannel(utterance);
     const recent = s.lastInterrupt && now - s.lastInterrupt.at < 5000 ? s.lastInterrupt : null;
+    // A short "yes" to "shall I ring Priya?" is an answer, never a backchannel to skip.
+    const bridgeAnswer = s.bridge === "offered" || s.bridge === "asked" ? (echo ? null : consent(utterance)) : null;
     console.log(
       JSON.stringify({
         ev: "prompt",
@@ -295,7 +314,7 @@ export class CheckinSession extends DurableObject<Env> {
 
     // A false barge-in (June's own voice through a speakerphone, an "mm-hm", line noise) cut June
     // off. Finish her sentence instead of answering it.
-    if (recent && (echo || backchannel || intent === "gibberish")) {
+    if (recent && !bridgeAnswer && (echo || backchannel || intent === "gibberish")) {
       const rest = recent.full.slice(recent.heard.length).trim();
       if (rest && recent.full.startsWith(recent.heard)) {
         this.cancelActive();
@@ -315,7 +334,7 @@ export class CheckinSession extends DurableObject<Env> {
       s.stats.echoes++;
       return this.save();
     }
-    if (backchannel && agentSpeaking) {
+    if (backchannel && agentSpeaking && !bridgeAnswer) {
       s.stats.backchannel++;
       return this.save();
     }
@@ -326,7 +345,7 @@ export class CheckinSession extends DurableObject<Env> {
     if (intent === "gibberish") {
       s.gibberish++;
       s.stats.gibberish++;
-      return this.speak(pick(LINES.crackle, s.gibberish - 1));
+      return this.speak(pick(linesFor(s.profile).crackle, s.gibberish - 1));
     }
     const text = tidy(utterance).slice(0, 400);
     s.parentLines.push(text);
@@ -339,7 +358,7 @@ export class CheckinSession extends DurableObject<Env> {
       const id = s.checkinId;
       this.queue("optout", () => setActive(this.env.DB, id, false));
       this.writeLiveNow(s);
-      return this.speak(LINES.optOut, true);
+      return this.speak(linesFor(s.profile).optOut, true);
     }
 
     // Red flags are caught as they are said and written at once, before any model call.
@@ -348,14 +367,41 @@ export class CheckinSession extends DurableObject<Env> {
       s.stats.flags += flags.length;
       s.flags = mergeFlags(s.flags, flags);
       this.writeLiveNow(s);
-      const fresh = flags.filter((f) => f.emergency && !s.alerted.includes(f.kind));
       console.log(JSON.stringify({ ev: "red_flag", call: s.callId, kinds: flags.map((f) => f.kind) }));
+    }
+
+    // June offered to ring the family: the parent's yes dials them and patches them in.
+    if (s.profile && (s.bridge === "offered" || s.bridge === "asked")) {
+      const answer = consent(text);
+      if (answer === "yes") return this.startBridge(s, s.profile);
+      if (answer === null && s.bridge === "offered") {
+        s.bridge = "asked";
+        return this.speak(bridgeLines(s.profile.lang, s.profile.familyName, s.profile.emergency).askAgain);
+      }
+      s.bridge = "declined";
+    }
+
+    if (flags.length) {
+      const fresh = flags.filter((f) => f.emergency && !s.alerted.includes(f.kind));
       if (fresh.length && s.profile) {
         const first = fresh[0] as Flag;
         s.alerted.push(...fresh.map((f) => f.kind));
         s.pendingFlags = fresh.map((f) => f.detail.toLowerCase());
+        const offer = s.profile.canBridge && s.bridge === "none";
+        if (offer) {
+          s.bridge = "offered";
+          s.bridgeReason = familyReason(first.kind);
+        }
         return this.speak(
-          safetyLine(first.kind, s.profile.parentName, s.profile.familyName, s.profile.emergency, s.profile.cc),
+          safetyLine(
+            first.kind,
+            s.profile.parentName,
+            s.profile.familyName,
+            s.profile.emergency,
+            s.profile.cc,
+            s.profile.lang,
+            offer,
+          ),
         );
       }
       if (fresh.length) {
@@ -426,7 +472,7 @@ export class CheckinSession extends DurableObject<Env> {
     this.cancelActive();
     await this.clearAlarm();
     const again = s.lastReply || "Hello, it's June.";
-    return this.speak(`Of course. ${again}`);
+    return this.speak(`${linesFor(s.profile).again} ${again}`);
   }
 
   async alarm(): Promise<void> {
@@ -437,13 +483,13 @@ export class CheckinSession extends DurableObject<Env> {
     if (kind === "end") return this.hangUp("goodbye");
     if (kind === "hard") {
       this.cancelActive();
-      if (s.phase === "talk") return this.speak(LINES.timeUp, true);
+      if (s.phase === "talk") return this.speak(linesFor(s.profile).timeUp, true);
       return this.hangUp("time-limit");
     }
     if (kind !== "silence" || s.phase !== "talk" || this.active) return this.save();
     s.silence++;
-    if (s.silence >= 3) return this.speak(LINES.lostLine, true);
-    return this.speak(pick(LINES.nudge, s.silence - 1));
+    if (s.silence >= 3) return this.speak(linesFor(s.profile).lostLine, true);
+    return this.speak(pick(linesFor(s.profile).nudge, s.silence - 1));
   }
 
   // ---------------------------------------------------------------- speaking
@@ -511,7 +557,7 @@ export class CheckinSession extends DurableObject<Env> {
     const filler = setTimeout(
       () => {
         if (this.active?.id !== id || text) return;
-        text = pick(FILLERS, s.turns);
+        text = pick(linesFor(s.profile).fillers, s.turns);
         reply.content = text;
         s.ttft.push(Date.now() - t0);
         this.send({ type: "text", token: text, last: false });
@@ -547,9 +593,9 @@ export class CheckinSession extends DurableObject<Env> {
     if (this.active?.id !== id) return this.save();
     this.active = null;
 
-    const isFiller = (FILLERS as readonly string[]).includes(text);
+    const isFiller = linesFor(s.profile).fillers.includes(text);
     if (failed || !text.trim() || isFiller) {
-      const fallback = wrap ? LINES.timeUp : LINES.modelDown;
+      const fallback = wrap ? linesFor(s.profile).timeUp : linesFor(s.profile).modelDown;
       this.send({ type: "text", token: (text ? " " : "") + fallback, last: true });
       text = `${text} ${fallback}`;
     } else {
@@ -565,11 +611,46 @@ export class CheckinSession extends DurableObject<Env> {
     await this.save();
   }
 
+  /**
+   * The parent said yes: ring the family member now (they hear why, and press 1 to join), then
+   * June says she is connecting and ends the relay session. Twilio asks /twilio/after for what
+   * comes next, and the parent waits in a conference the family member joins.
+   */
+  private async startBridge(s: CallState, p: Profile): Promise<void> {
+    const lines = bridgeLines(p.lang, p.familyName, p.emergency);
+    const c = s.checkinId ? await getCheckin(this.env.DB, s.checkinId) : null;
+    const r = c
+      ? await placeBridge(this.env, c, s.callId, s.origin, s.bridgeReason || "asked for you", Date.now())
+      : ({ ok: false, error: "no check-in" } as const);
+    console.log(JSON.stringify({ ev: "bridge", call: s.callId, ok: r.ok, error: r.ok ? null : r.error }));
+    if (!r.ok) {
+      s.bridge = "failed";
+      s.flags = mergeFlags(s.flags, [
+        { kind: "other", detail: `June couldn't reach ${p.familyName} to connect them`, urgent: true },
+      ]);
+      this.writeLiveNow(s);
+      return this.speak(lines.failed);
+    }
+    s.bridge = "dialing";
+    s.bridgeId = r.bridgeId;
+    s.flags = mergeFlags(s.flags, [
+      { kind: "other", detail: `Asked June to ring ${p.familyName}; June rang them to connect the call`, urgent: true },
+    ]);
+    this.writeLiveNow(s);
+    return this.speak(lines.dialing, true);
+  }
+
   private async hangUp(reason: string): Promise<void> {
     const s = await this.state();
     if (s.phase === "ended") return;
     s.phase = "ended";
-    this.send({ type: "end", handoffData: JSON.stringify({ reason, turns: s.turns }) });
+    const bridging = s.bridge === "dialing" && s.bridgeId;
+    this.send({
+      type: "end",
+      handoffData: JSON.stringify(
+        bridging ? { reason: "bridge", bridge: s.bridgeId, turns: s.turns } : { reason, turns: s.turns },
+      ),
+    });
     await this.save();
     await this.finalize();
     for (const ws of this.ctx.getWebSockets()) {
@@ -700,7 +781,11 @@ Keys:
 "message": a message ${p.parentName} asked to pass on to the family, or null.
 "followUps": up to 3 short notes about ${p.parentName}'s life worth remembering for next time, 3 to 8 words each, written as plain facts in ${p.parentName}'s own words, not questions. Only things ${p.parentName} actually said; [] if none. Leave out the checklist items themselves.
 "opener": one warm, short question June can open the next call with, about something ${p.parentName} mentioned, or null.
-Use only what ${p.parentName} actually said. Never invent anything. Never give medical advice.`,
+Use only what ${p.parentName} actually said. Never invent anything. Never give medical advice.${
+              p.lang === "en"
+                ? ""
+                : `\nThe call was in ${LANG_META[p.lang].name}. Write every value in English for the family (translate what ${p.parentName} said, quotes included), except "opener", which must be in ${LANG_META[p.lang].name}, because June will say it.`
+            }`,
           },
           { role: "user", content: transcript },
         ],
@@ -717,5 +802,23 @@ Use only what ${p.parentName} actually said. Never invent anything. Never give m
       console.error(JSON.stringify({ ev: "summary", phase, ok: false, call: s.callId, error: String(err) }));
       return { summary: null, neurons: 0 };
     }
+  }
+}
+
+/** What the family hears on the bridge call: "On their check-in call just now they ...". */
+function familyReason(kind: FlagKind): string {
+  switch (kind) {
+    case "fall":
+      return "mentioned a fall";
+    case "chest_pain":
+      return "mentioned chest pain";
+    case "breathing":
+      return "mentioned trouble breathing";
+    case "stroke":
+      return "mentioned what could be stroke signs";
+    case "distress":
+      return "said they're having a really hard time and need you";
+    default:
+      return "said something worrying";
   }
 }

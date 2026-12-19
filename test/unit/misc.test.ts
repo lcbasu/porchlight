@@ -16,6 +16,8 @@ const profile: Profile = {
   calls: 0,
   emergency: "911",
   cc: "1",
+  lang: "en",
+  canBridge: false,
 };
 
 describe("greetings", () => {

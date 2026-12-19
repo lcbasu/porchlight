@@ -1,6 +1,8 @@
 // The check-in itself: the checklist, real-time red flags, and the family summary.
 // Pure functions, unit-tested. Nothing here gives medical advice.
 
+import { type Lang, safetyIn } from "./lang";
+
 export const ITEMS = {
   meals: {
     label: "Meals",
@@ -46,8 +48,18 @@ export function isItemKey(k: unknown): k is ItemKey {
  */
 export function touchedItems(utterance: string, lastAsked: string, checklist: ItemKey[]): ItemKey[] {
   const words = (utterance.match(/\p{L}+/gu) ?? []).length;
-  return checklist.filter((k) => ITEMS[k].words.test(utterance) || (words >= 2 && ITEMS[k].words.test(lastAsked)));
+  const said = (k: ItemKey, t: string) => ITEMS[k].words.test(t) || INTL_WORDS[k].test(t);
+  return checklist.filter((k) => said(k, utterance) || (words >= 2 && said(k, lastAsked)));
 }
+
+/** Hindi and Spanish words for the live checklist (no \b: it is ASCII-only in JS). */
+const INTL_WORDS: Record<ItemKey, RegExp> = {
+  meals: /com[ií]|comida|desayun|almorc|almuerzo|cena|cené|खाना|खाया|खाई|नाश्ता|रोटी|दाल|चावल|भोजन/iu,
+  medicines: /medicina|medicamento|pastilla|p[ií]ldora|tableta|दवा|दवाई|गोली/iu,
+  sleep: /dorm[ií]|duerm|sueño|cansad|नींद|सोई|सोया|सो गई|सो गया/iu,
+  mood: /me siento|feliz|triste|sol[oa] |content[oa]|ánimo|ठीक हूँ|ठीक हूं|अच्छा लग|खुश|उदास|अकेल|मन/iu,
+  plans: /hoy|mañana|plan|visita|iglesia|mercado|jard[ií]n|caminar|paseo|आज|कल|मंदिर|बाज़ार|बाजार|बगीचा|घूमने|मिलने/iu,
+};
 
 export type FlagKind =
   | "fall"
@@ -105,28 +117,65 @@ const RED_FLAGS: { kind: FlagKind; re: RegExp; detail: string; emergency: boolea
   },
 ];
 
+/**
+ * The same flags said in Hindi or Spanish. No \b (ASCII-only in JS regexes); Hindi negation
+ * is already inside the patterns that need it.
+ */
+const RED_FLAGS_INTL: { kind: FlagKind; re: RegExp }[] = [
+  {
+    kind: "fall",
+    re: /me ca[ií]|me he ca[ií]do|tuve una ca[ií]da|me resbal[eé]|no (?:me )?puedo levantar|estoy en el suelo|गिर (?:गई|गया|गयी|पड़ी|पड़ा)|फिसल (?:गई|गया|गयी)|उठ नहीं (?:पा|सक)|ज़मीन पर पड़|जमीन पर पड़/iu,
+  },
+  {
+    kind: "chest_pain",
+    re: /dolor (?:en el|de) pecho|me duele el pecho|presi[oó]n en el pecho|ataque al coraz[oó]n|infarto|सीने में दर्द|छाती में दर्द|सीने में जकड़न|दिल का दौरा|हार्ट अटैक/iu,
+  },
+  {
+    kind: "breathing",
+    re: /no puedo respirar|me cuesta respirar|me falta el aire|me ahogo|स[ाँां]+स नहीं|स[ाँां]+स लेने में (?:दिक्कत|तकलीफ़|तकलीफ|परेशानी)|स[ाँां]+स फूल/iu,
+  },
+  {
+    kind: "stroke",
+    re: /no puedo mover (?:el|la|mi) (?:brazo|pierna|cara|mano)|no siento (?:el|la|mi) (?:brazo|pierna|cara)|se me traba la lengua|हाथ नहीं हिल|पैर नहीं हिल|चेहरा टेढ़ा|एक तरफ़? सुन्न|ज़बान लड़खड़ा|जबान लड़खड़ा/iu,
+  },
+  {
+    kind: "distress",
+    re: /quiero morir|me quiero morir|matarme|no quiero vivir|no tengo raz[oó]n para vivir|mejor muert[oa]|मरना चाहत|मर जाना चाहत|जीना नहीं चाहत|ख़ुद को मार|खुद को मार|जीने का मन नहीं|आत्महत्या/iu,
+  },
+  {
+    kind: "confusion",
+    re: /no s[eé] d[oó]nde estoy|d[oó]nde estoy|qu[eé] d[ií]a es hoy|estoy (?:muy )?confundid[oa]|मैं कहाँ हूँ|पता नहीं मैं कहाँ|आज कौन सा दिन|कुछ समझ नहीं आ रहा/iu,
+  },
+];
+
+/** A negation shortly before the match, in the same clause ("I didn't fall", "no me caí"). */
 function negated(text: string, index: number): boolean {
-  return /\b(no|not|never|n't|without|didn'?t|haven'?t|hasn'?t)\b[^.!?]{0,14}$/i.test(text.slice(0, index));
+  return /\b(no|not|never|n't|without|didn'?t|haven'?t|hasn'?t)\b[^.!?,;]{0,14}$/i.test(text.slice(0, index));
 }
 
 /** Red flags in one utterance, as they happen. Deterministic, so a model outage can't hide one. */
 export function redFlags(utterance: string): (Flag & { emergency: boolean })[] {
   const out: (Flag & { emergency: boolean })[] = [];
   for (const f of RED_FLAGS) {
-    const m = f.re.exec(utterance);
+    const intl = RED_FLAGS_INTL.find((x) => x.kind === f.kind)?.re;
+    const m = f.re.exec(utterance) ?? intl?.exec(utterance);
     if (!m || negated(utterance, m.index)) continue;
     out.push({ kind: f.kind, detail: f.detail, urgent: true, emergency: f.emergency });
   }
   return out;
 }
 
-/** The line June says at once on an emergency flag. Fixed text: no model, no medical advice. */
-export function safetyLine(kind: FlagKind, name: string, family: string, emergency: string, cc: string): string {
-  if (kind === "distress") {
-    const crisis = cc === "1" ? ` or 988, the crisis line` : "";
-    return `${name}, I'm really glad you told me, and you matter a great deal. If you feel you might act on it, please call ${emergency}${crisis} right now. I'm letting ${family} know you need them today. Is someone near you?`;
-  }
-  return `${name}, I'm worried about that. If you're hurt, or it's happening right now, please hang up and call ${emergency} straight away. I'm marking this urgent for ${family} now. Are you safe at the moment?`;
+/** The line June says at once on an emergency flag, in the parent's language. No model, no medical advice. */
+export function safetyLine(
+  kind: FlagKind,
+  name: string,
+  family: string,
+  emergency: string,
+  cc: string,
+  lang: Lang = "en",
+  offer = false,
+): string {
+  return safetyIn(lang, kind === "distress", { name, family, emergency, cc, offer });
 }
 
 export type ItemStatus = "ok" | "concern" | "not_discussed";

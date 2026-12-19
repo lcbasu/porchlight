@@ -4,7 +4,9 @@ A warm daily check-in phone call for older parents who live alone. June, an auto
 at the time the family picks, has an unhurried three-minute chat that covers meals, medicines,
 sleep, mood and plans, remembers earlier calls, and writes a short summary for the family on a
 private web page. Red flags (a fall, chest pain, trouble breathing, confusion, missed medicines
-three days running) are escalated kindly and at once. Parents can also ring June any time.
+three days running) are escalated kindly and at once, and June offers to ring the family right
+then: with the parent's yes she phones them and patches them into the call. June speaks English,
+Hindi or Spanish (the family's summary stays in English). Parents can also ring June any time.
 
 Built for the Twilio Voice AI Hackathon, Track 1 (The Voice AI Agent), on Twilio Conversation Relay,
 Cloudflare Workers, Durable Objects, D1 and Workers AI.
@@ -24,7 +26,22 @@ Cloudflare Workers, Durable Objects, D1 and Workers AI.
 | June's prompts and fixed lines | `src/persona.ts` |
 | Country allow-list, premium-rate blocking | `src/phone.ts` |
 | Proof-of-work bot check | `src/guard.ts` |
+| Family bridge (REST call to the family, `<Connect action>`, conference) | `src/dial.ts` `placeBridge`, `src/index.ts`, `src/twilio.ts` |
+| English, Hindi and Spanish lines, safety lines and voices | `src/lang.ts` |
 | D1 schema | `migrations/0001_init.sql` |
+
+## Family bridge
+
+1. A red flag (fall, chest pain, trouble breathing, stroke signs, distress) gets the fixed safety line at once. If the check-in has a family number and outbound is on, the line ends: "Would you like me to ring Priya right now and put them on the line with us?"
+2. On a yes (in any of the three languages), June places a REST call to the family member and tells the parent she is connecting. The family member hears why and presses 1 to join, so voicemail never joins.
+3. June ends the relay session with `handoffData: {"reason":"bridge"}`. Twilio asks the `<Connect action>` URL what comes next, and the parent waits in a `<Conference>` that ends when they leave, hearing "still ringing your family" instead of music.
+4. If the family leg ends without joining, June redirects the parent's live call (REST update) to a kind message with the emergency number, so they are never left waiting.
+
+It reserves worst-case cost and counts against the daily call cap like any outbound call. It is switched off, with no offer made, until all three Twilio secrets are set.
+
+## Languages
+
+A family picks English, Hindi or Spanish. Conversation Relay gets `language` `hi-IN` or `es-US` with Twilio's default ElevenLabs voice for that language and Deepgram `nova-3-general`. Greetings, fixed lines, safety lines and bridge lines are written by hand in each language, so an emergency never depends on the model. Red flags, goodbye and opt-out are detected in all three. The family summary is written in English.
 
 ## Security
 
