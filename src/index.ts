@@ -54,6 +54,45 @@ import {
 
 export { CheckinSession } from "./session";
 
+/**
+ * Uptime and spend check, polled by .github/workflows/uptime.yml (scripts/smoke.mjs). Proves D1
+ * answers and shows today's use against the caps. Counts only: no numbers, names or secrets.
+ */
+async function health(env: Env): Promise<Response> {
+  const base = {
+    model: env.MODEL,
+    mode: env.LLM_MODE ?? "live",
+    signed: Boolean(env.TWILIO_AUTH_TOKEN),
+    outbound: outboundMissing(env).length === 0 && coreMissing(env).length === 0,
+  };
+  const headers = { "cache-control": "no-store" };
+  const day = utcDay(Date.now());
+  try {
+    const { results } = await env.DB.prepare(
+      "SELECT key, n FROM usage WHERE day = ?1 AND key IN ('out', 'out_cents', 'in', 'in:unverified', 'neurons')",
+    )
+      .bind(day)
+      .all<{ key: string; n: number }>();
+    const n = (k: string) => results.find((r) => r.key === k)?.n ?? 0;
+    const today = {
+      day,
+      outbound: n("out"),
+      outboundCap: num(env.MAX_OUTBOUND_DAY, 20),
+      reservedCents: n("out_cents"),
+      budgetCents: num(env.OUTBOUND_BUDGET_CENTS, 600),
+      inbound: n("in"),
+      inboundCap: num(env.MAX_INBOUND_DAY, 8),
+      unsignedInbound: n("in:unverified"),
+      neurons: Math.round(n("neurons") / 10),
+      neuronBudget: num(env.NEURON_BUDGET, 4000),
+    };
+    return Response.json({ ok: true, ...base, db: true, today }, { headers });
+  } catch (err) {
+    console.error(JSON.stringify({ ev: "health", ok: false, error: String(err) }));
+    return Response.json({ ok: false, ...base, db: false }, { status: 503, headers });
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -63,7 +102,7 @@ export default {
       if (p === "/" && m === "GET") return html(homePage(env));
       if (p === "/setup" && m === "GET") return html(setupPage(env));
       if (p.startsWith("/d/") && m === "GET") return html(dashboardPage(env));
-      if (p === "/health") return Response.json({ ok: true, model: env.MODEL, mode: env.LLM_MODE ?? "live" });
+      if (p === "/health") return health(env);
       if (p === "/api/status" && m === "GET") return status(env);
       if (p === "/api/challenge" && m === "GET") return challenge(env);
       if (p === "/api/demo" && m === "POST") return createDemo(request, env, url);
@@ -467,7 +506,7 @@ async function dash(request: Request, env: Env, url: URL, token: string, action:
         expiresAt: c.expiresAt,
       },
       calls: calls.map(publicCall),
-      outbound: outboundMissing(env).length === 0,
+      outbound: outboundMissing(env).length === 0 && coreMissing(env).length === 0,
       phone: env.PHONE_NUMBER ?? null,
     },
     { headers: { "cache-control": "no-store" } },

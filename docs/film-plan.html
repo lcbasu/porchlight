@@ -615,7 +615,7 @@ flowchart LR
 <script>
 (function () {
   // Task tracker data. Statuses: To do, In progress, Needs your decision, Blocked, Done, Moved.
-  var UPDATED = "19 December 2026, 12:45 IST";
+  var UPDATED = "20 December 2026, 20:30 IST";
   var STAGES = [
     { k: "pre", label: "Before recording" },
     { k: "rec", label: "Record" },
@@ -623,21 +623,103 @@ flowchart LR
   ];
   var STATUSES = ["To do", "In progress", "Needs your decision", "Blocked", "Done", "Moved"];
   var TASKS = [
-    { id: 1, s: "pre", st: "To do", size: "S", t: "Outbound on: three Twilio secrets set",
-      what: "See docs/submission.html task 1.", why: "The demo can't call until then.", how: "wrangler secret put ×3.", done: "/api/status says outbound true.", ref: "docs/submission.html" },
-    { id: 2, s: "pre", st: "To do", size: "S", t: "Inbound webhook set on +1 814 551 1006",
-      what: "Needed for L5.", why: "", how: "Main session sets it.", done: "Ringing the number reaches June.", ref: "" },
-    { id: 3, s: "pre", st: "Done", size: "S", t: "Scenes rendered (title, arch, care, mem, stats, end)",
-      what: "film/out/*.mp4 and caption bars.", why: "", how: "node render.mjs clips 30.", done: "Rendered 19 Dec 2026.", ref: "film/film.html" },
-    { id: 4, s: "pre", st: "Needs your decision", size: "S", t: "D-1 to D-3: who plays the parent, narration, music",
-      what: "", why: "", how: "", done: "", ref: "#decisions" },
-    { id: 5, s: "rec", st: "To do", size: "M", t: "Record L1 to L4 as one outbound call",
-      what: "Screen + speakerphone, lines from the table.", why: "", how: "", done: "film/footage/L1–L4.mp4.", ref: "#lines" },
-    { id: 6, s: "rec", st: "To do", size: "S", t: "Record L5 inbound call", what: "", why: "", how: "", done: "film/footage/L5.mp4.", ref: "" },
-    { id: 7, s: "cut", st: "To do", size: "S", t: "Update captions to match the real call, then compose",
-      what: "Edit captions in film/script.json if the call differs.", why: "", how: "node render.mjs captions; ./compose.sh", done: "porchlight-film.mp4 under 180 s.", ref: "film/compose.sh" },
-    { id: 8, s: "cut", st: "To do", size: "S", t: "Upload to YouTube (unlisted) and add to Devpost", what: "", why: "", how: "", done: "Link on the submission.", ref: "" }
-  ];
+ {
+  "id": 1,
+  "s": "pre",
+  "st": "Done",
+  "size": "S",
+  "t": "Outbound on: three Twilio secrets set",
+  "what": "See docs/submission.html task 1.",
+  "why": "The demo can't call until then.",
+  "how": "wrangler secret put ×3.",
+  "done": "Done: /api/status outbound true (20 Dec).",
+  "ref": "docs/submission.html"
+ },
+ {
+  "id": 2,
+  "s": "pre",
+  "st": "Done",
+  "size": "S",
+  "t": "Inbound webhook set on +1 814 551 1006",
+  "what": "Needed for L5.",
+  "why": "",
+  "how": "Main session sets it.",
+  "done": "Done: a real inbound call reached June (20 Dec).",
+  "ref": ""
+ },
+ {
+  "id": 3,
+  "s": "pre",
+  "st": "Done",
+  "size": "S",
+  "t": "Scenes rendered (title, arch, care, mem, stats, end)",
+  "what": "film/out/*.mp4 and caption bars.",
+  "why": "",
+  "how": "node render.mjs clips 30.",
+  "done": "Rendered 19 Dec 2026.",
+  "ref": "film/film.html"
+ },
+ {
+  "id": 4,
+  "s": "pre",
+  "st": "Needs your decision",
+  "size": "S",
+  "t": "D-1 to D-3: who plays the parent, narration, music",
+  "what": "",
+  "why": "",
+  "how": "",
+  "done": "",
+  "ref": "#decisions"
+ },
+ {
+  "id": 5,
+  "s": "rec",
+  "st": "To do",
+  "size": "M",
+  "t": "Record L1 to L4 as one outbound call",
+  "what": "Screen + speakerphone, lines from the table.",
+  "why": "",
+  "how": "",
+  "done": "film/footage/L1–L4.mp4.",
+  "ref": "#lines"
+ },
+ {
+  "id": 6,
+  "s": "rec",
+  "st": "To do",
+  "size": "S",
+  "t": "Record L5 inbound call",
+  "what": "",
+  "why": "",
+  "how": "",
+  "done": "film/footage/L5.mp4.",
+  "ref": ""
+ },
+ {
+  "id": 7,
+  "s": "cut",
+  "st": "To do",
+  "size": "S",
+  "t": "Update captions to match the real call, then compose",
+  "what": "Edit captions in film/script.json if the call differs.",
+  "why": "",
+  "how": "node render.mjs captions; ./compose.sh",
+  "done": "porchlight-film.mp4 under 180 s.",
+  "ref": "film/compose.sh"
+ },
+ {
+  "id": 8,
+  "s": "cut",
+  "st": "To do",
+  "size": "S",
+  "t": "Upload to YouTube (unlisted) and add to Devpost",
+  "what": "",
+  "why": "",
+  "how": "",
+  "done": "Link on the submission.",
+  "ref": ""
+ }
+];
   var stageLabel = {}; STAGES.forEach(function (s) { stageLabel[s.k] = s.label; });
   var fStage = null, fStatus = null, open = {};
   var sortKey = null, sortDir = 1;
