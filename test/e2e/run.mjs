@@ -237,6 +237,18 @@ async function test(name, fn) {
   }
 }
 
+const health = () => getJson("/health");
+
+/** Same local data, restarted with different vars (`--var KEY:VALUE`). */
+async function restart(vars = {}) {
+  server.kill("SIGTERM");
+  await new Promise((r) => server.once("exit", r));
+  await boot(
+    Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`]),
+    { fresh: false },
+  );
+}
+
 const ttfts = [];
 const track = (r) => {
   if (r.ttftMs != null) ttfts.push(r.ttftMs);
@@ -681,6 +693,107 @@ async function main() {
     }
   });
 
+  // ------------------------------------------------------------ Workers AI failures
+  // The mock model fails on cue: "outage:mock" is the 70B stand-in, "outage:mock-8b" the 8B
+  // fallback, "outage:all" every model, summaries included (src/llm.ts mockOutage; mock only).
+
+  await test("Workers AI: the 70B model errors, so the 8B model answers at once (no hedge wait)", async () => {
+    const { tw, call } = await demoCall(num(20));
+    const r = track(await call.ask("outage:mock i had porridge for breakfast"));
+    assert.match(r.text, /Thank you for telling me that/);
+    assert.doesNotMatch(r.text, /lost my train of thought|^Mm\./);
+    assert.ok(r.ttftMs < 1000, `failover should not wait for the 1.5 s hedge or the 1.1 s filler: ${r.ttftMs} ms`);
+    const r2 = await call.ask("outage:mock-8b and i slept well");
+    assert.match(r2.text, /Thank you for telling me that/, "only the 8B is down: the 70B answers as usual");
+    call.hangup();
+    await call.waitClosed();
+    await tw.status("completed", { CallDuration: "15" });
+    return `${r.ttftMs.toFixed(0)} ms to the 8B's first token`;
+  });
+
+  await test("Workers AI fully down: a kind line, red flags still instant, the family still gets a summary", async () => {
+    const { r, tw, call } = await demoCall(num(21));
+    const a = await call.ask("i had toast for breakfast outage:all");
+    assert.match(a.text, /lost my train of thought/);
+    assert.ok(a.ttftMs < 1500, `no long dead air: ${a.ttftMs} ms`);
+    // Red flags never touch the model.
+    const f = await call.ask("i fell in the bathroom last night outage:all");
+    assert.match(f.text, /call 911 straight away/);
+    assert.ok(f.ttftMs < 400, `safety line must stay instant: ${f.ttftMs} ms`);
+    const b = await call.ask("i took my tablets this morning");
+    assert.match(b.text, /Thank you for telling me that/, "the next turn uses the model again");
+    call.hangup();
+    await call.waitClosed();
+    await tw.status("completed", { CallDuration: "40" });
+    // The summary model fails too ("outage:all" is in this call's transcript): the rules-based
+    // summary still reaches the family, with the fall flagged urgent.
+    const c = await finalSummary(r.dash, r.callId);
+    assert.equal(c.summary.source, "fallback");
+    assert.equal(c.summary.urgent, true);
+    assert.ok(c.summary.flags.some((x) => x.kind === "fall"));
+    return c.summary.headline;
+  });
+
+  // ------------------------------------------------------------ concurrency and hang-ups
+
+  await test("five check-in calls at once: one Durable Object each, no crossed lines, five summaries", async () => {
+    const parents = ["Agnes", "Bernard", "Clara", "Dorothy", "Edwin"];
+    const all = await Promise.all(parents.map((parentName, i) => demoCall(num(30 + i), { parentName })));
+    all.forEach(({ call }, i) => {
+      assert.match(call.greeting, new RegExp(`^Hello ${parents[i]}!`));
+    });
+    const replies = await Promise.all(all.map(({ call }) => call.ask("i had soup for lunch and i feel fine")));
+    replies.forEach((rep, i) => {
+      assert.match(rep.text, new RegExp(`\\b${parents[i]}\\b`));
+      for (const other of parents.filter((_, j) => j !== i)) {
+        assert.doesNotMatch(rep.text, new RegExp(`\\b${other}\\b`), `${parents[i]} heard ${other}`);
+      }
+    });
+    for (const { call } of all) call.hangup();
+    await Promise.all(all.map(({ call }) => call.waitClosed()));
+    await Promise.all(all.map(({ tw }) => tw.status("completed", { CallDuration: "20" })));
+    const sums = await Promise.all(all.map(({ r }) => finalSummary(r.dash, r.callId)));
+    for (const c of sums) assert.equal(c.summary.items.meals.status, "ok");
+    return `${parents.length} parallel calls`;
+  });
+
+  await test("hang-up in the middle of June's reply: the family still gets a summary", async () => {
+    const { r, tw, call } = await demoCall(num(36));
+    call.say("i had porridge and then i went for a walk to the shops");
+    await call.next((m) => m.type === "text" && m.token.trim());
+    call.hangup(); // mid-stream
+    await call.waitClosed();
+    await tw.status("completed", { CallDuration: "12" });
+    const c = await finalSummary(r.dash, r.callId);
+    assert.equal(c.status, "completed");
+    assert.equal(c.summary.items.meals.status, "ok");
+  });
+
+  await test("hang-up during the greeting, before a word: marked as no conversation, the line still works", async () => {
+    const { r, tw, call } = await demoCall(num(37));
+    call.hangup();
+    await call.waitClosed();
+    await tw.status("completed", { CallDuration: "3" });
+    const c = await finalSummary(r.dash, r.callId);
+    assert.match(c.summary.headline, /no conversation/i);
+    assert.equal((await health()).ok, true);
+    const inbound = await dial(base, { from: num(37), authToken: AUTH });
+    assert.ok(!inbound.rejected);
+    inbound.hangup();
+  });
+
+  await test("/health proves D1 answers and shows today's use against the caps", async () => {
+    const h = await health();
+    assert.equal(h.ok, true);
+    assert.equal(h.db, true);
+    assert.equal(h.signed, true);
+    assert.equal(h.outbound, true);
+    assert.ok(h.today.outbound >= 20, JSON.stringify(h.today));
+    assert.equal(h.today.outboundCap, 40);
+    assert.ok(h.today.inbound >= 2, JSON.stringify(h.today));
+    return `out ${h.today.outbound}/${h.today.outboundCap}, ${h.today.reservedCents}/${h.today.budgetCents}¢, in ${h.today.inbound}/${h.today.inboundCap}, neurons ${h.today.neurons}/${h.today.neuronBudget}`;
+  });
+
   // ------------------------------------------------------------ before the auth token is set
   // Same data (Margaret's check-in and calls), restarted the way production runs today:
   // no TWILIO_AUTH_TOKEN, so no request can prove it came from Twilio.
@@ -720,6 +833,69 @@ async function main() {
       const fourth = await dial(base, { from: num(94) });
       assert.equal(fourth.rejected, true);
       assert.match(fourth.say, /very busy today/);
+    });
+
+    // ---------------------------------------------------------- shared caps (token back on)
+    let t = (
+      await (async () => {
+        await restart();
+        return health();
+      })()
+    ).today;
+    await restart({ MAX_OUTBOUND_DAY: t.outbound + 1, MAX_INBOUND_DAY: t.inbound + 2, NEURON_SOFT_BUDGET: 1 });
+
+    await test("past the soft neuron budget, calls run on the 8B model", async () => {
+      const call = await dial(base, { from: num(80), authToken: AUTH });
+      assert.ok(!call.rejected);
+      // Only the 8B is down. If the call were still on the 70B this would answer normally.
+      const r = await call.ask("outage:mock-8b hello june");
+      assert.match(r.text, /lost my train of thought/);
+      call.hangup();
+    });
+
+    await test("inbound daily cap: the next caller hears a short kind <Say>, no relay session", async () => {
+      const ok = await dial(base, { from: num(81), authToken: AUTH });
+      assert.ok(!ok.rejected);
+      ok.hangup();
+      const late = await dial(base, { from: num(82), authToken: AUTH });
+      assert.equal(late.rejected, true);
+      assert.match(late.say, /very busy today/);
+    });
+
+    await test("outbound daily cap: the demo says so plainly and Twilio is not asked to dial", async () => {
+      const pending = expectCall(num(83));
+      assert.equal((await demo(num(83))).ok, true);
+      await (await pending).status("no-answer");
+      const before = created.length;
+      const capped = await demo(num(84));
+      assert.equal(capped.status, 503);
+      assert.match(capped.error, /demo calls are used up/);
+      assert.equal(created.length, before);
+    });
+
+    t = (await health()).today;
+    await restart({ OUTBOUND_BUDGET_CENTS: t.reservedCents + 1 });
+
+    await test("outbound cost reservation: a call that would pass today's budget is refused, nothing held", async () => {
+      // Each call reserves its worst-case cost up front (src/phone.ts reserveCents); 1¢ of room is not enough.
+      const before = created.length;
+      const over = await demo(num(86));
+      assert.equal(over.status, 503);
+      assert.match(over.error, /call budget is used up/);
+      assert.equal(created.length, before, "Twilio is not asked to dial");
+      assert.equal((await health()).today.reservedCents, t.reservedCents, "the refused reservation is released");
+    });
+
+    await restart({ NEURON_BUDGET: 1 });
+
+    await test("neuron budget spent: demo and inbound both close before any model call", async () => {
+      assert.ok((await health()).today.neurons >= 1);
+      const d = await demo(num(87));
+      assert.equal(d.status, 503);
+      assert.match(d.error, /resting/);
+      const inbound = await dial(base, { from: num(88), authToken: AUTH });
+      assert.equal(inbound.rejected, true);
+      assert.match(inbound.say, /very busy today/);
     });
   }
 

@@ -69,7 +69,7 @@
         "LLM_MODE": "mock",
         "MOCK_TOKEN_MS": "30",
         "MODEL": "mock",
-        "FALLBACK_MODEL": "mock",
+        "FALLBACK_MODEL": "mock-8b",
         "SUMMARY_MODEL": "mock",
         "TTS_PROVIDER": "ElevenLabs",
         "VOICE": "XrExE9yKIg1WjnnlVkGX-0.9_0.7_0.8",

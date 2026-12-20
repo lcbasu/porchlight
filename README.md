@@ -58,12 +58,28 @@ cp .dev.vars.example .dev.vars   # set WS_SECRET, HASH_SALT, DATA_KEY
 npm run db:local && npm run dev
 npm run sim                      # talk to June through the Conversation Relay simulator
 npm run lint && npm test && npm run test:e2e
+npm run smoke                    # checks the live Worker: no call, no model, no secret
 ```
 
 The end-to-end suite boots `wrangler dev` with a mock model and a mock Twilio REST API, and plays
 whole calls (outbound demo, inbound, barge-in, echo, red flags, caps) through the simulator. It
 then restarts the same data without `TWILIO_AUTH_TOKEN` and checks that an unsigned call from a
-parent's number learns nothing about them.
+parent's number learns nothing about them. It also covers a Workers AI outage (the 70B model down,
+so the 8B answers at once; then every model down, so June says a kind line, red flags stay instant
+and the family still gets a rules-based summary), five calls at once, hang-ups mid-reply and
+mid-greeting, and every daily cap (inbound, outbound, cost reservation, soft and hard neuron
+budgets) by restarting the same data with `--var`. The mock model fails on cue: a parent line
+containing `outage:mock`, `outage:mock-8b` or `outage:all` makes that model throw before its first
+token (`src/llm.ts`, mock mode only).
+
+## Staying live
+
+`.github/workflows/uptime.yml` runs `scripts/smoke.mjs` against the live Worker every 30 minutes
+(free on a public repo). It checks `/health` (D1 answers, signatures and outbound on, today's calls,
+cost reservation and neurons against the caps), the pages, `/api/status`, and that the Twilio
+webhooks and `/ws` refuse GET, unsigned, forged and token-less requests. It places no call and uses
+no Workers AI. A failed run (the line is down, or a cap is used up) makes GitHub email the repo
+owner. GitHub turns scheduled workflows off after 60 days without commits.
 
 ## Deploy
 
