@@ -124,6 +124,16 @@ await check("/ws refuses a forged token (401)", async () => {
   expect(code === 401, `status ${code}`);
 });
 
+await check("/twilio/recording refuses GET (405) and an unsigned POST (403)", async () => {
+  const g = await get("/twilio/recording");
+  expect(g.status === 405, `GET status ${g.status}`);
+  const p = await get("/twilio/recording", {
+    method: "POST",
+    body: new URLSearchParams({ RecordingStatus: "completed" }),
+  });
+  expect(p.status === 403, `POST status ${p.status}`);
+});
+
 for (const w of warnings) console.log(`WARN  ${w}`);
 if (failures.length) {
   console.log(`\n${failures.length} problem(s) on ${base}:\n- ${failures.join("\n- ")}`);

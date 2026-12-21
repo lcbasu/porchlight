@@ -104,3 +104,30 @@ describe("neuron accounting", () => {
     expect(neurons("@cf/meta/llama-3.1-8b-instruct-fp8-fast", { input: 1_000_000, output: 0 })).toBe(4119);
   });
 });
+
+describe("film recording", () => {
+  it("adds <Start><Recording> ahead of <Connect> only when asked", async () => {
+    const { relayTwiml } = await import("../../src/twilio");
+    const base = {
+      wsUrl: "wss://x/ws",
+      greeting: "Hi",
+      ttsProvider: "ElevenLabs",
+      voice: "v",
+      language: "en-US",
+      hints: "",
+    };
+    expect(relayTwiml(base)).not.toMatch(/<Recording/);
+    const rec = relayTwiml({ ...base, recordingCallback: "https://x/twilio/recording" });
+    expect(rec).toMatch(
+      /<Response><Start><Recording name="film" channels="dual" track="both" trim="do-not-trim" recordingStatusCallback="https:\/\/x\/twilio\/recording"/,
+    );
+    expect(rec.indexOf("</Start>")).toBeLessThan(rec.indexOf("<Connect"));
+  });
+  it("matches film numbers on digits only", async () => {
+    const { isFilmNumber } = await import("../../src/twilio");
+    expect(isFilmNumber("+91 98765 43210, +14155559898", "+919876543210")).toBe(true);
+    expect(isFilmNumber("+14155559898", "+14155559899")).toBe(false);
+    expect(isFilmNumber(undefined, "+14155559898")).toBe(false);
+    expect(isFilmNumber("+1415", "")).toBe(false);
+  });
+});

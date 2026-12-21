@@ -18,7 +18,7 @@ import {
   utcDay,
   writeBridgeInfo,
 } from "./store";
-import { createCall, explainTwilioError, familyBridgeTwiml, relayTwiml, signWsToken } from "./twilio";
+import { createCall, explainTwilioError, familyBridgeTwiml, isFilmNumber, relayTwiml, signWsToken } from "./twilio";
 
 export function toProfile(c: Checkin, priorCalls: number): Profile {
   const country = COUNTRIES.find((x) => x.iso === c.country);
@@ -150,6 +150,8 @@ export async function placeCall(
     ...relayVoice(env, c.lang),
     hints: `${HINTS}, ${c.parentName}, ${c.familyName}`,
     action: bridgeReady(env, c) ? `${origin}/twilio/after?c=${callId}` : undefined,
+    // Film recording: only a call to one of the author's own numbers.
+    recordingCallback: isFilmNumber(env.FILM_NUMBERS, check.e164) ? `${origin}/twilio/recording` : undefined,
   });
   const res = await createCall(
     {

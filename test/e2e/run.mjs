@@ -693,6 +693,35 @@ async function main() {
     }
   });
 
+  await test("film recording: only calls to and from the film number are recorded", async () => {
+    const FILM = "+14155559898";
+    const pending = expectCall(FILM);
+    const r = await demo(FILM);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const tw = await pending;
+    assert.match(tw.params.Twiml, /^<\?xml[^>]*><Response><Start><Recording name="film" channels="dual" track="both"/);
+    assert.match(tw.params.Twiml, /recordingStatusCallback="http:\/\/localhost:8788\/twilio\/recording"/);
+    assert.ok(tw.params.Twiml.length < 4000);
+    await tw.status("no-answer");
+    const inFilm = await dial(base, { from: FILM, authToken: AUTH });
+    assert.match(inFilm.twiml, /<Start><Recording name="film"/);
+    inFilm.hangup();
+    const other = await dial(base, { from: num(92), authToken: AUTH });
+    assert.doesNotMatch(other.twiml, /<Recording/);
+    other.hangup();
+    const url = `${base}/twilio/recording`;
+    const p = {
+      AccountSid: `AC${"1".repeat(32)}`,
+      CallSid: `CA${"2".repeat(32)}`,
+      RecordingSid: `RE${"3".repeat(32)}`,
+      RecordingStatus: "completed",
+      RecordingDuration: "42",
+    };
+    assert.equal((await fetch(url)).status, 405);
+    assert.equal((await fetch(url, { method: "POST", body: new URLSearchParams(p) })).status, 403, "unsigned");
+    assert.equal((await twilioPost(url, p)).status, 204, "signed, other account: ignored");
+  });
+
   // ------------------------------------------------------------ Workers AI failures
   // The mock model fails on cue: "outage:mock" is the 70B stand-in, "outage:mock-8b" the 8B
   // fallback, "outage:all" every model, summaries included (src/llm.ts mockOutage; mock only).
