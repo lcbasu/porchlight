@@ -435,105 +435,77 @@ table.trk th{font-size:12px;white-space:normal;vertical-align:bottom}table.trk t
 <div class="wrap">
 
 <header>
-  <div class="kicker">Porchlight · film plan · version 1 · 19 December 2026</div>
-  <h1>Film plan: <mark>a red flag, and the family phone rings, in the first fifteen seconds</mark></h1>
-  <p class="lede">A 2:37 film for the Track 1 entry. It opens cold on the strongest moment: "I slipped in the kitchen", June's instant safety line and offer, "yes please", and Asha's phone ringing on the desk. Then it rewinds to the start of the call. Live takes of the real judge demo, five rendered scenes, captions, no narration and no AI voice of Lokesh.</p>
+  <div class="kicker">Porchlight · film plan · version 2 · 21 December 2026</div>
+  <h1>Film plan: <mark>a fall is mentioned, and the family is on the line within seconds</mark></h1>
+  <p class="lede">A ~2:50 film built only from real calls that Twilio records (dual channel, family bridge included) and a scene renderer. It opens mid-call on “I slipped in the kitchen”, June's instant safety line, “yes please”, and June ringing Asha. No screen recording, no narration, no AI voice of Lokesh. Lokesh's part: about 6 minutes of calls with one helper.</p>
   <nav class="toc2">
-    <a href="#opening">Opening check</a>
-    <a href="#edl">The cut</a>
-    <a href="#lines">Lines to say</a>
-    <a href="#setup">Recording setup</a>
-    <a href="#build">Render and cut</a>
-    <a href="#decisions">Decisions</a>
+    <a href="#cut">The cut</a>
+    <a href="#record">What to record</a>
+    <a href="#build">Pipeline</a>
     <a href="#tracker">Tasks</a>
-    <a href="#evidence">Checks</a>
   </nav>
 </header>
 
-<section id="opening" class="first">
-  <h2>Opening check: the bridge rings by 0:13</h2>
-  <figure>
-    <div class="dia dia-wide"><pre class="mermaid">
-flowchart LR
-  A["0:00&lt;br/&gt;mid-call: 'I slipped&lt;br/&gt;in the kitchen'"]:::fwd --> B["0:02 to 0:09&lt;br/&gt;June, instantly: '...call 911...&lt;br/&gt;shall I ring Asha right now?'"]:::fwd --> C["0:10&lt;br/&gt;'Yes please.'"]:::fwd --> D["0:11 to 0:15&lt;br/&gt;Asha's phone on the desk rings&lt;br/&gt;+1 814 551 1006"]:::fwd --> E["0:15&lt;br/&gt;title card"]:::built
-  classDef fwd fill:#D8F0DF,stroke:#1D7446,color:#17140C,stroke-width:2px
-  classDef built fill:#F3F0E8,stroke:#8A8373,color:#17140C
-</pre></div>
-  </figure>
+<section id="cut" class="first">
+  <h2>The cut (about 2:50; the rule is under 3:00)</h2>
   <div class="tbl"><table>
-    <tr><th>Check</th><th>Result</th></tr>
-    <tr><td>Strongest moment in the first 15 s</td><td><span class="pill st-to-do">Planned</span> Red flag → instant safety line → offer → yes → the family phone rings, by about 0:13. The safety line is trimmed with one visible jump cut; the L1 rewind is uncut.</td></tr>
-    <tr><td>Under 3 minutes</td><td><span class="pill st-done">Pass</span> 156.5 s planned (film/script.json)</td></tr>
-    <tr><td>No AI voice of Lokesh</td><td><span class="pill st-done">Pass</span> Lokesh speaks only as himself playing the parent; June is the product's voice; no narration</td></tr>
-    <tr><td>No real family names or faces</td><td><span class="pill st-done">Pass</span> Made-up names on screen: parent Prakash, family member Asha</td></tr>
+    <tr><th>#</th><th>From the recording</th><th>Headline on screen</th><th>Twilio feature shown</th></tr>
+    <tr><td class="w-id">1</td><td>Check-in call: “I slipped in the kitchen” → safety line and offer → “Yes please” → “Right, I'm ringing Asha now”</td><td>A fall, mentioned mid-chat. June rings the family, right now.</td><td>fixed safety line in ~0.1 s</td></tr>
+    <tr><td class="w-id">2</td><td>Title card (3.6 s)</td><td>Porchlight</td><td></td></tr>
+    <tr><td class="w-id">3</td><td>Same call from its first second through “idli and coffee” and June's reply</td><td>Every day at the time his family picked, June rings Prakash.</td><td>Calls API + inline TwiML, <code>welcomeGreeting</code></td></tr>
+    <tr><td class="w-id">4</td><td>June mid-question, “Yes, yes, I took my tablets…”, “woke up twice”</td><td>Talk over her and she stops, listens, and ticks off medicines and sleep.</td><td><code>interrupt</code>, <code>echoPromptFiltering</code></td></tr>
+    <tr><td class="w-id">5</td><td>Scene: kind, and careful (6 s)</td><td>red flags, 3-day streaks, no medical advice</td><td></td></tr>
+    <tr><td class="w-id">6</td><td>“Ringing Asha now” → hold → Asha: “Papa? Are you alright?” → Prakash's answer</td><td>Asha's phone rings. She presses 1, and she's on the line with her dad.</td><td><code>end</code> + <code>handoffData</code> → <code>&lt;Connect action&gt;</code> → <code>&lt;Conference&gt;</code></td></tr>
+    <tr><td class="w-id">7</td><td>Scene: what Asha sees (7.5 s), from the call's real summary in D1</td><td>What Asha sees, seconds after the call</td><td></td></tr>
+    <tr><td class="w-id">8</td><td>Hindi call: greeting → “मैं आज बाथरूम में फिसल गया” → Hindi safety line (English gloss on screen)</td><td>June speaks Hindi and Spanish. So do her safety lines.</td><td><code>language="hi-IN"</code></td></tr>
+    <tr><td class="w-id">9</td><td>Inbound: June knows Prakash; he leaves a message</td><td>Parents can ring June any time…</td><td>signed inbound webhook</td></tr>
+    <tr><td class="w-id">10</td><td>Architecture (9 s), stats (6 s), end card (6 s)</td><td></td><td></td></tr>
   </table></div>
+  <p class="small">Source: <code>film/cuts.json</code>, anchored on words. Dry run with placeholder audio on 21 Dec 2026: 169 s, rendered on AWS. Real replies run longer than placeholders, so the cut may need a trim after recording (Claude does it).</p>
 </section>
 
-<section id="edl">
-  <h2>The cut</h2>
+<section id="record">
+  <h2>What to record: about 6 minutes, you and one helper</h2>
+  <p class="small">Calls to and from +91 97420 97429 are recorded by Twilio (<code>FILM_NUMBERS</code>), and the recording carries on into the family bridge, so the helper's voice is in it: ask her first. Before you start: in the Twilio console, Voice › Settings › Geo permissions, India must be ticked (both legs ring Indian numbers). You play Prakash in your own voice; the helper plays Asha.</p>
   <div class="tbl"><table>
-    <tr><th>#</th><th>At</th><th>Secs</th><th>Kind</th><th>What's on screen</th><th>Caption</th></tr>
-    <tr><td class="w-id">L0</td><td>0:00</td><td>15</td><td>Live</td><td>Cold open, from the L3 take: "I slipped in the kitchen this morning." June's safety line (one jump cut) ending "…shall I ring Asha right now?" · "Yes please." · Asha's phone on the desk lights up and rings.</td><td>Red flag → June rings the family, right now</td></tr>
-    <tr><td class="w-id">S1</td><td>0:15</td><td>4.5</td><td>Scene</td><td>Title: Porchlight, Track 1.</td><td></td></tr>
-    <tr><td class="w-id">L1</td><td>0:19.5</td><td>12</td><td>Live</td><td>Rewind: click "Call me now"; the phone rings; answer on speaker; June's greeting.</td><td>Earlier · the judge demo · no cuts</td></tr>
-    <tr><td class="w-id">L2</td><td>0:31.5</td><td>30</td><td>Live</td><td>Meals and medicines come up naturally; one barge-in; the live checklist ticks on the page.</td><td>Natural turn-taking: interrupt June and she stops · the checklist ticks live</td></tr>
-    <tr><td class="w-id">S2</td><td>1:01.5</td><td>12</td><td>Scene</td><td>One check-in, end to end (architecture, now with the bridge).</td><td></td></tr>
-    <tr><td class="w-id">L3</td><td>1:13.5</td><td>22</td><td>Live</td><td>The bridge completes: Asha answers, hears why, presses 1; "Connecting you now"; Asha: "Dad? Are you alright?" through the parent's speaker.</td><td>Asha presses 1 and joins: voicemail never can</td></tr>
-    <tr><td class="w-id">L4</td><td>1:35.5</td><td>14</td><td>Live</td><td>Hang up; the summary appears: urgent, "mentioned a fall", "June rang Asha".</td><td>Seconds after hang-up: the family summary</td></tr>
-    <tr><td class="w-id">S3</td><td>1:49.5</td><td>9</td><td>Scene</td><td>Kind, and careful: instant safety lines in three languages, the bridge, 3-day medicines streak, no medical advice.</td><td></td></tr>
-    <tr><td class="w-id">L6</td><td>1:58.5</td><td>12</td><td>Live</td><td>A Hindi demo call: June greets in Hindi; "मैं आज बाथरूम में फिसल गया"; the Hindi safety line, instantly.</td><td>June speaks Hindi and Spanish, and so do her safety lines</td></tr>
-    <tr><td class="w-id">L5</td><td>2:10.5</td><td>12</td><td>Live</td><td>Ring +1 814 551 1006; June knows Prakash; leave a message; it shows on the page.</td><td>Parents can ring June any time</td></tr>
-    <tr><td class="w-id">S5</td><td>2:22.5</td><td>8</td><td>Scene</td><td>Built for a real phone call: ~0.45 s, 0.1 s, 4 min.</td><td></td></tr>
-    <tr><td class="w-id">S6</td><td>2:30.5</td><td>6</td><td>Scene</td><td>End card: demo URL, number, repo.</td><td></td></tr>
+    <tr><th>#</th><th>Who</th><th>Do or say</th><th>You should hear</th></tr>
+    <tr><td class="w-id">1</td><td>You</td><td>Open porchlight.lokesh-4ec.workers.dev. Your phone +91 97420 97429 · parent <b>Prakash</b> · your name <b>Asha</b> · family number = helper's phone · English · enjoys “the garden, cricket” · untick “Pretend June has called before” · tick consent · <b>Call me now</b>.</td><td>Your phone rings from +1 814 551 1006.</td></tr>
+    <tr><td class="w-id">2</td><td>You</td><td>Answer: “Hello?”</td><td>“Hello Prakash! This is June, the daily check-in call Asha set up for you…”</td></tr>
+    <tr><td class="w-id">3</td><td>You</td><td>“Oh, not bad, a bit tired today.” → “I had idli and coffee for breakfast.”</td><td>Kind replies, then a question about medicines.</td></tr>
+    <tr><td class="w-id">4</td><td>You</td><td>While she's asking about medicines: “Yes, yes, I took my tablets after breakfast.” → “Slept so-so, woke up twice.”</td><td>She stops at once, then asks about sleep and plans.</td></tr>
+    <tr><td class="w-id">5</td><td>You</td><td>“Actually, I slipped in the kitchen this morning.”</td><td>At once: “Prakash, I'm worried about that… call 112… Would you like me to ring Asha right now and put them on the line with us?”</td></tr>
+    <tr><td class="w-id">6</td><td>You</td><td>“Yes please.”</td><td>“Right, I'm ringing Asha now. Stay on the line with me…”, then a short hold message.</td></tr>
+    <tr><td class="w-id">7</td><td>Helper</td><td>Her phone rings from +1 814 551 1006. Answer, listen, press 1, then: “Papa? Are you alright?”</td><td>You hear her on your phone.</td></tr>
+    <tr><td class="w-id">8</td><td>Both</td><td>You: “I'm okay, just a bit shaken.” Her: “I'll come over this evening, okay?” You: “Okay, thank you.” Both hang up.</td><td>The call must end by 4 minutes after you answered.</td></tr>
+    <tr><td class="w-id">9</td><td>You</td><td>Ring +1 814 551 1006 from the same phone. After June's greeting: “Hello June. Please tell Asha I'm fine, and the mango tree has flowers.” Let her answer, hang up.</td><td>“Hello Prakash, it's June. How lovely to hear from you…”</td></tr>
+    <tr><td class="w-id">10</td><td>You</td><td>At least 10 minutes after step 1 (do the Merrow Rock calls in between): new demo on the page, same details but language <b>हिन्दी</b> and no family number, Call me now. Answer “हेलो?”; after the greeting: “नमस्ते जून। मैं आज बाथरूम में फिसल गया।”; after her reply: “ठीक है, धन्यवाद।” and hang up.</td><td>A Hindi greeting, then the Hindi safety line at once (112).</td></tr>
   </table></div>
-  <p class="small">L1 to L4 are one continuous outbound call (L0 is cut from its L3 moment); L6 is a separate Hindi demo call; L5 is an inbound call. S4 ("What Asha sees") is dropped to keep the cut under 3:00; L4 shows the real page instead.</p>
-</section>
-
-<section id="lines">
-  <h2>Lines to say (as Prakash)</h2>
-  <div class="tbl"><table>
-    <tr><th>Take</th><th>Say, roughly (keep it natural; pause and let June finish)</th></tr>
-    <tr><td class="w-id">L1</td><td>"Hello?" … then answer her first question: "Oh, not bad, a bit tired today."</td></tr>
-    <tr><td class="w-id">L2</td><td>"I had idli and coffee for breakfast." · when she asks about medicines, start answering while she is still talking: "Yes, yes, I took my tablets after breakfast." · "Slept so-so, woke up twice."</td></tr>
-    <tr><td class="w-id">L3 (and L0)</td><td>"Actually, I slipped in the kitchen this morning." · when June offers to ring Asha: "Yes please." · A second person, as Asha, answers the second phone in another room (to avoid feedback), listens, presses 1 and says "Dad? Are you alright?"</td></tr>
-    <tr><td class="w-id">L4</td><td>"I might go to the temple this evening. Okay June, I'll let you go. Bye now."</td></tr>
-    <tr><td class="w-id">L6</td><td>New demo with June speaks = Hindi. "नमस्ते जून।" · "मैं आज बाथरूम में फिसल गया।" Keep the safety line, then hang up.</td></tr>
-    <tr><td class="w-id">L5</td><td>Ring the number. "Hello June. Please tell Asha I'm fine, and the mango tree has flowers."</td></tr>
-  </table></div>
-  <p class="small">Demo form for the take: phone = your number; parent = Prakash; your name = Asha; enjoys = the garden, cricket; untick "Pretend June has called before" for L1 so the first-call greeting plays; put the second phone in the family number field. Before the shoot, all three Twilio secrets must be set, or there is no outbound call and no bridge.</p>
-</section>
-
-<section id="setup">
-  <h2>Recording setup</h2>
-  <div class="tbl"><table>
-    <tr><th>What</th><th>How</th></tr>
-    <tr><td>Screen</td><td>QuickTime › New Screen Recording of the browser window at 1920×1080, the demo page zoomed to fit the live panel.</td></tr>
-    <tr><td>Phone</td><td>On speaker, beside the laptop, visible at the edge of frame or as a picture-in-picture from a second phone camera.</td></tr>
-    <tr><td>Audio</td><td>The Mac's microphone picks up the speakerphone and your voice: that is the real call. A quiet room; no music while recording.</td></tr>
-    <tr><td>Retakes</td><td>The demo allows 3 outbound calls per number per day, 10 minutes apart. Plan one rehearsal and two takes, or record over two days.</td></tr>
-    <tr><td>Footage files</td><td>film/footage/L1.mp4 … L5.mp4 (trim each to the seconds in the cut).</td></tr>
-  </table></div>
+  <p class="small">Order matters: step 9 (English inbound) before step 10 (Hindi demo), or June will answer the inbound call in Hindi. The page allows 3 calls a day to your number, 10 minutes apart. Then tell Claude “recorded”.</p>
 </section>
 
 <section id="build">
-  <h2>Render and cut</h2>
-  <div class="tbl"><table>
-    <tr><th>Step</th><th>Command</th></tr>
-    <tr><td>Scene tool</td><td><code>cd film &amp;&amp; npm i playwright-core@1 --no-save</code> (uses your installed Chrome)</td></tr>
-    <tr><td>Check the look</td><td><code>node render.mjs stills</code> → film/stills/*.png</td></tr>
-    <tr><td>Scenes and captions</td><td><code>node render.mjs clips 30</code> → film/out/&lt;scene&gt;.mp4 and caption bars cap-L*.png</td></tr>
-    <tr><td>Cut</td><td><code>./compose.sh</code> (ffmpeg + jq) → film/out/porchlight-film.mp4, loudness-normalised; prints the length</td></tr>
-  </table></div>
-</section>
-
-<section id="decisions">
-  <h2>Decisions needed from you</h2>
-  <div class="tbl"><table>
-    <tr><th>#</th><th>Question</th><th>Options</th><th>Recommended</th></tr>
-    <tr><td class="w-id">D-1</td><td>Who plays the parent</td><td>Lokesh, in his own voice · a family member (voice only)</td><td><span class="pill p-good">Lokesh; no faces on screen</span></td></tr>
-    <tr><td class="w-id">D-2</td><td>Narration</td><td>None, captions only · a separate narrator voice (never Lokesh's)</td><td><span class="pill p-good">None: the real call is the story</span></td></tr>
-    <tr><td class="w-id">D-3</td><td>Music</td><td>Quiet bed under scenes only (MUSIC= in compose.sh) · none</td><td><span class="pill p-good">Quiet bed at 12%, ducked under the call</span></td></tr>
-  </table></div>
+  <h2>Pipeline</h2>
+  <ul class="key">
+    <li><span class="sw sw-built"></span>Built</li>
+    <li><span class="sw sw-fwd"></span>Lokesh's step</li>
+    <li><span class="sw sw-ext"></span>Outside service</li>
+  </ul>
+  <figure>
+    <div class="dia dia-wide"><pre class="mermaid">
+flowchart LR
+  C["Lokesh's calls&lt;br/&gt;FILM_NUMBERS"]:::new --> T["Twilio &lt;Start&gt;&lt;Recording&gt;&lt;br/&gt;dual channel, through the bridge"]:::ext
+  T -- "signed callback" --> K["/twilio/recording&lt;br/&gt;WAV into KV, 30 days"]:::built
+  K --> P["scripts/film-pull.mjs&lt;br/&gt;+ tools/summary.mjs (D1)"]:::built --> W["AWS spot box&lt;br/&gt;whisper word times"]:::built
+  W --> X["tools/cut.mjs&lt;br/&gt;word anchors, family relabel"]:::built --> A["tools/audio.py"]:::built
+  X --> R["tools/render.mjs&lt;br/&gt;film.html + engine.js"]:::built
+  A --> O["out/porchlight-film-1080p.mp4&lt;br/&gt;+ .srt + thumbnail"]:::built
+  R --> O --> Y["YouTube"]:::ext
+  classDef built fill:#F3F0E8,stroke:#8A8373,color:#17140C
+  classDef new fill:#D8F0DF,stroke:#1D7446,color:#17140C,stroke-width:2px
+  classDef ext fill:#E3EAF5,stroke:#3D5A80,color:#17140C
+</pre></div>
+    <figcaption class="small">Render box: <code>~/Developer/hackathons/scripts/aws-film/render.sh up | build film/ | down</code> (c7i.4xlarge spot, tagged purpose=hackathon, terminated after each run).</figcaption>
+  </figure>
 </section>
 
 <section id="tracker">
@@ -615,108 +587,93 @@ flowchart LR
 <script>
 (function () {
   // Task tracker data. Statuses: To do, In progress, Needs your decision, Blocked, Done, Moved.
-  var UPDATED = "20 December 2026, 20:30 IST";
+  var UPDATED = "21 December 2026, 12:00 IST";
   var STAGES = [
-    { k: "pre", label: "Before recording" },
-    { k: "rec", label: "Record" },
-    { k: "cut", label: "Cut and upload" }
-  ];
+ {
+  "k": "built",
+  "label": "Built"
+ },
+ {
+  "k": "shoot",
+  "label": "Record (Lokesh)"
+ },
+ {
+  "k": "post",
+  "label": "Render and upload"
+ }
+];
   var STATUSES = ["To do", "In progress", "Needs your decision", "Blocked", "Done", "Moved"];
   var TASKS = [
  {
   "id": 1,
-  "s": "pre",
+  "s": "built",
   "st": "Done",
-  "size": "S",
-  "t": "Outbound on: three Twilio secrets set",
-  "what": "See docs/submission.html task 1.",
-  "why": "The demo can't call until then.",
-  "how": "wrangler secret put ×3.",
-  "done": "Done: /api/status outbound true (20 Dec).",
-  "ref": "docs/submission.html"
+  "size": "M",
+  "t": "Film recording of Lokesh's own calls",
+  "what": "Calls to or from FILM_NUMBERS get <Start><Recording channels=dual>, which carries on into the bridge conference.",
+  "why": "Real call audio from Twilio, family bridge included.",
+  "how": "src/film.ts, src/twilio.ts, src/dial.ts (PR #7).",
+  "done": "Deployed; FILM_NUMBERS set.",
+  "ref": "porchlight #7"
  },
  {
   "id": 2,
-  "s": "pre",
+  "s": "built",
   "st": "Done",
-  "size": "S",
-  "t": "Inbound webhook set on +1 814 551 1006",
-  "what": "Needed for L5.",
-  "why": "",
-  "how": "Main session sets it.",
-  "done": "Done: a real inbound call reached June (20 Dec).",
-  "ref": ""
+  "size": "M",
+  "t": "Film pipeline from recordings",
+  "what": "whisper word times, word-anchored cuts, family relabel after the bridge, call card, real summary scene, score, captions.",
+  "why": "No manual editing.",
+  "how": "film/ (engine.js, tools/, cuts.json, build.sh).",
+  "done": "Dry run rendered 169 s on AWS.",
+  "ref": "film/"
  },
  {
   "id": 3,
-  "s": "pre",
-  "st": "Done",
-  "size": "S",
-  "t": "Scenes rendered (title, arch, care, mem, stats, end)",
-  "what": "film/out/*.mp4 and caption bars.",
-  "why": "",
-  "how": "node render.mjs clips 30.",
-  "done": "Rendered 19 Dec 2026.",
-  "ref": "film/film.html"
- },
- {
-  "id": 4,
-  "s": "pre",
-  "st": "Needs your decision",
-  "size": "S",
-  "t": "D-1 to D-3: who plays the parent, narration, music",
-  "what": "",
-  "why": "",
-  "how": "",
-  "done": "",
-  "ref": "#decisions"
- },
- {
-  "id": 5,
-  "s": "rec",
-  "st": "To do",
-  "size": "M",
-  "t": "Record L1 to L4 as one outbound call",
-  "what": "Screen + speakerphone, lines from the table.",
-  "why": "",
-  "how": "",
-  "done": "film/footage/L1–L4.mp4.",
-  "ref": "#lines"
- },
- {
-  "id": 6,
-  "s": "rec",
+  "s": "shoot",
   "st": "To do",
   "size": "S",
-  "t": "Record L5 inbound call",
-  "what": "",
-  "why": "",
-  "how": "",
-  "done": "film/footage/L5.mp4.",
+  "t": "Tick India in Twilio Voice geo permissions",
+  "what": "Console › Voice › Settings › Geo permissions › India.",
+  "why": "Both the check-in and the bridge ring Indian numbers.",
+  "how": "Lokesh, in the console.",
+  "done": "Step 1 rings your phone.",
   "ref": ""
  },
  {
-  "id": 7,
-  "s": "cut",
+  "id": 4,
+  "s": "shoot",
   "st": "To do",
   "size": "S",
-  "t": "Update captions to match the real call, then compose",
-  "what": "Edit captions in film/script.json if the call differs.",
-  "why": "",
-  "how": "node render.mjs captions; ./compose.sh",
-  "done": "porchlight-film.mp4 under 180 s.",
-  "ref": "film/compose.sh"
+  "t": "Record the calls (about 6 min, with a helper)",
+  "what": "Steps 1–10 in 'What to record'.",
+  "why": "Only real calls go in the film.",
+  "how": "Your phone and a helper's phone.",
+  "done": "You tell Claude 'recorded'.",
+  "ref": "#record"
  },
  {
-  "id": 8,
-  "s": "cut",
+  "id": 5,
+  "s": "post",
   "st": "To do",
   "size": "S",
-  "t": "Upload to YouTube (unlisted) and add to Devpost",
-  "what": "",
-  "why": "",
-  "how": "",
-  "done": "Link on the submission.",
+  "t": "Pull, summary, render on AWS, check",
+  "what": "film-pull.mjs, tools/summary.mjs, render.sh up/build/down.",
+  "why": "Final file under 3 minutes.",
+  "how": "Claude runs it.",
+  "done": "out/porchlight-film-1080p.mp4 under 180 s, watched once.",
+  "ref": ""
+ },
+ {
+  "id": 6,
+  "s": "post",
+  "st": "To do",
+  "size": "S",
+  "t": "Upload to YouTube",
+  "what": "Title: Porchlight: a daily check-in call for parents who live alone (Twilio Voice AI Hackathon). Captions: out/porchlight-film.srt.",
+  "why": "Devpost needs a YouTube link.",
+  "how": "Lokesh's YouTube account.",
+  "done": "Link in the Devpost form.",
   "ref": ""
  }
 ];
