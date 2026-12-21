@@ -43,6 +43,14 @@ It reserves worst-case cost and counts against the daily call cap like any outbo
 
 A family picks English, Hindi or Spanish. Conversation Relay gets `language` `hi-IN` or `es-US` with Twilio's default ElevenLabs voice for that language and Deepgram `nova-3-general`. Greetings, fixed lines, safety lines and bridge lines are written by hand in each language, so an emergency never depends on the model. Red flags, goodbye and opt-out are detected in all three. The family summary is written in English.
 
+## Film recording
+
+Calls to or from the author's own numbers (the `FILM_NUMBERS` secret) are recorded by Twilio
+(`<Start><Recording channels="dual">`, which carries on into a family-bridge conference), so the
+demo film uses the real call audio. Twilio posts a signed callback to `/twilio/recording`; the
+Worker downloads the WAV and keeps it in the `FILM` KV namespace for 30 days
+(`scripts/film-pull.mjs` downloads them). No other call is ever recorded.
+
 ## Security
 
 - `/twilio/voice` and `/twilio/status` accept POST only. With `TWILIO_AUTH_TOKEN` set, a request without a valid `X-Twilio-Signature` gets a 403 before anything is read.

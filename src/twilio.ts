@@ -76,6 +76,11 @@ export interface RelayOptions {
    * HandoffData from our "end" message. Set only when June may hand the call to a family bridge.
    */
   action?: string;
+  /**
+   * Record this call (dual channel) and POST the result here. Only ever set for the author's
+   * own numbers (FILM_NUMBERS), for the demo film.
+   */
+  recordingCallback?: string;
 }
 
 /**
@@ -105,7 +110,25 @@ export function relayTwiml(o: RelayOptions): string {
     .map(([k, v]) => `${k}="${xmlEscape(v)}"`)
     .join(" ");
   const action = o.action ? ` action="${xmlEscape(o.action)}" method="POST"` : "";
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect${action}><ConversationRelay ${a}/></Connect></Response>`;
+  const record = o.recordingCallback ? recordingTwiml(o.recordingCallback) : "";
+  return `<?xml version="1.0" encoding="UTF-8"?><Response>${record}<Connect${action}><ConversationRelay ${a}/></Connect></Response>`;
+}
+
+/**
+ * <Start><Recording>: records the whole call in the background (it carries on into a family
+ * bridge conference), both directions on separate channels, untrimmed.
+ * https://www.twilio.com/docs/voice/twiml/recording
+ */
+export function recordingTwiml(callback: string): string {
+  return `<Start><Recording name="film" channels="dual" track="both" trim="do-not-trim" recordingStatusCallback="${xmlEscape(callback)}" recordingStatusCallbackMethod="POST" recordingStatusCallbackEvent="completed"/></Start>`;
+}
+
+/** Is this one of the author's own film numbers? Compares digits only; never stored. */
+export function isFilmNumber(list: string | undefined, phone: string | undefined): boolean {
+  const digits = (v: string) => v.replace(/\D/g, "");
+  const me = digits(phone ?? "");
+  if (!list || me.length < 8) return false;
+  return list.split(",").some((n) => digits(n) === me);
 }
 
 // ---------------------------------------------------------------- family bridge TwiML

@@ -6,6 +6,7 @@ import { ITEM_KEYS, type ItemKey, isItemKey, type Summary } from "./care";
 import { phoneKey, randomToken, seal, sha256Hex } from "./crypto";
 import { bridgeReady, idleMessage, placeCall, relayVoice, toProfile } from "./dial";
 import { coreMissing, type Env, num, outboundMissing } from "./env";
+import { recordingCallback } from "./film";
 import { makeChallenge, verifyPow } from "./guard";
 import { bridgeLines, isLang, LANG_META, type Lang } from "./lang";
 import { dashboardPage, homePage, setupPage } from "./pages";
@@ -41,6 +42,7 @@ import {
 import {
   hangupTwiml,
   holdTwiml,
+  isFilmNumber,
   joinTwiml,
   parentBridgeTwiml,
   relayTwiml,
@@ -578,6 +580,8 @@ async function inbound(request: Request, env: Env, url: URL): Promise<Response> 
       ...relayVoice(env, c?.lang ?? "en"),
       hints: c ? `${HINTS}, ${c.parentName}, ${c.familyName}` : HINTS,
       action: c && bridgeReady(env, c) ? `${url.origin}/twilio/after?c=${callId}` : undefined,
+      recordingCallback:
+        verified && isFilmNumber(env.FILM_NUMBERS, from) ? `${url.origin}/twilio/recording` : undefined,
     }),
   );
 }
@@ -641,6 +645,7 @@ const TWILIO_HOOKS: Record<string, Hook> = {
   "/twilio/after": (r, e, u) => afterRelay(r, e, u),
   "/twilio/bridge": (r, e, u) => familyJoin(r, e, u),
   "/twilio/hold": (r, e, u) => hold(r, e, u),
+  "/twilio/recording": (r, e, _u, c) => recordingCallback(r, e, c),
 };
 
 function twilioCreds(env: Env) {
