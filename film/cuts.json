@@ -193,5 +193,35 @@
    "id": "end",
    "len": 6
   }
+ ],
+ "gallery": [
+  {
+   "name": "1-red-flag",
+   "beat": 0,
+   "at": 8
+  },
+  {
+   "name": "2-check-in",
+   "beat": 1,
+   "at": 10
+  },
+  {
+   "name": "3-family-bridge",
+   "beat": 3,
+   "at": 14
+  },
+  {
+   "name": "4-hindi",
+   "beat": 4,
+   "at": 12
+  },
+  {
+   "name": "5-family-page",
+   "scene": "mem"
+  },
+  {
+   "name": "6-architecture",
+   "scene": "arch"
+  }
  ]
 }
