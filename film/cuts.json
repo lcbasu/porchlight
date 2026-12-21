@@ -1,0 +1,197 @@
+{
+ "out": "porchlight-film",
+ "thumb": 7,
+ "names": {
+  "agent": "June",
+  "caller": "Prakash",
+  "family": "Asha"
+ },
+ "agentWords": [
+  "june",
+  "porchlight",
+  "check-in",
+  "medicines",
+  "breakfast",
+  "asha",
+  "ringing"
+ ],
+ "vocab": "June, Porchlight, Prakash, Asha, idli, check-in, tablets, नमस्ते जून",
+ "score": {
+  "key": "F",
+  "mood": "warm",
+  "bar": 4
+ },
+ "calls": {
+  "checkin": {
+   "contains": "daily check-in call",
+   "which": "last",
+   "relabel": {
+    "after": "stay on the line",
+    "spk": "family"
+   }
+  },
+  "hindi": {
+   "contains": "नमस्ते",
+   "which": "last"
+  },
+  "inbound": {
+   "contains": "pass a message on",
+   "which": "last"
+  }
+ },
+ "beats": [
+  {
+   "kind": "call",
+   "call": "checkin",
+   "from": {
+    "phrase": "i slipped in the kitchen",
+    "spk": "caller"
+   },
+   "lead": 0.4,
+   "to": {
+    "phrase": "ringing asha now",
+    "spk": "agent"
+   },
+   "tail": 0.7,
+   "label": "A real check-in call · from +1 814 551 1006",
+   "caption": "A fall, mentioned mid-chat. June rings the family, right now.",
+   "chip": "Red-flag rules: a fixed safety line in ~0.1 s, no model wait",
+   "events": [
+    {
+     "type": "redflag",
+     "at": {
+      "phrase": "i'm worried about that",
+      "spk": "agent"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "scene",
+   "id": "title",
+   "len": 3.6
+  },
+  {
+   "kind": "call",
+   "call": "checkin",
+   "from": "@start",
+   "to": {
+    "phrase": "idli",
+    "spk": "caller"
+   },
+   "until": "agent",
+   "tail": 0.5,
+   "label": "Earlier in the same call",
+   "caption": "Every day at the time his family picked, June rings Prakash.",
+   "chip": "Twilio Calls API with inline TwiML → ConversationRelay <code>welcomeGreeting</code>, slowed to 0.9 for older ears"
+  },
+  {
+   "kind": "call",
+   "call": "checkin",
+   "from": {
+    "phrase": "yes yes i took my tablets",
+    "spk": "caller"
+   },
+   "lead": 2.5,
+   "to": {
+    "phrase": "woke up twice",
+    "spk": "caller"
+   },
+   "until": "agent",
+   "tail": 0.5,
+   "label": "Same call · barge-in",
+   "caption": "Talk over her and she stops, listens, and ticks off medicines and sleep.",
+   "chip": "<code>interrupt</code> + <code>utteranceUntilInterrupt</code>; <code>echoPromptFiltering</code> for speakerphones"
+  },
+  {
+   "kind": "scene",
+   "id": "care",
+   "len": 6
+  },
+  {
+   "kind": "call",
+   "call": "checkin",
+   "from": {
+    "phrase": "ringing asha now",
+    "spk": "agent"
+   },
+   "lead": 0.6,
+   "to": {
+    "phrase": "are you alright",
+    "spk": "family"
+   },
+   "until": "caller",
+   "tail": 5.0,
+   "label": "Same call · the family bridge",
+   "caption": "Asha's phone rings. She presses 1, and she's on the line with her dad.",
+   "chip": "<code>end</code> with <code>handoffData</code> → <code>&lt;Connect action&gt;</code> → <code>&lt;Conference&gt;</code>; Calls API rings Asha with <code>&lt;Gather&gt;</code>",
+   "events": [
+    {
+     "type": "bridge",
+     "at": {
+      "phrase": "ringing asha now",
+      "spk": "agent"
+     },
+     "offset": 2.0
+    },
+    {
+     "type": "joined",
+     "at": {
+      "phrase": "are you alright",
+      "spk": "family"
+     },
+     "offset": -0.4
+    }
+   ]
+  },
+  {
+   "kind": "scene",
+   "id": "mem",
+   "len": 7.5
+  },
+  {
+   "kind": "call",
+   "call": "hindi",
+   "from": "@start",
+   "to": {
+    "phrase": "नमस्ते जून",
+    "spk": "caller"
+   },
+   "until": "agent",
+   "tail": 0.5,
+   "label": "A Hindi check-in",
+   "caption": "June speaks Hindi and Spanish. So do her safety lines.",
+   "chip": "ConversationRelay <code>language=\"hi-IN\"</code>; safety lines written by hand in each language",
+   "note": "In English: “Namaste June. I slipped in the bathroom today.” June answers at once with the Hindi safety line and India’s emergency number, 112."
+  },
+  {
+   "kind": "call",
+   "call": "inbound",
+   "from": "@start",
+   "to": {
+    "phrase": "mango tree has flowers",
+    "spk": "caller"
+   },
+   "until": "agent",
+   "tail": 0.5,
+   "label": "Prakash rings June",
+   "caption": "Parents can ring June any time, and leave a message for the family.",
+   "chip": "Signed inbound webhook; the parent is recognised by HMAC(number), never the raw number"
+  },
+  {
+   "kind": "scene",
+   "id": "arch",
+   "len": 9
+  },
+  {
+   "kind": "scene",
+   "id": "stats",
+   "len": 6
+  },
+  {
+   "kind": "scene",
+   "id": "end",
+   "len": 6
+  }
+ ]
+}

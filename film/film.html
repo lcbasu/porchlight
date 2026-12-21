@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Porchlight: film scenes</title>
-<!-- Every frame is a pure function of t: window.seek(t) sets the stage. render.mjs steps t frame by frame. -->
+<title>Porchlight: the film</title>
+<!-- Every frame is a pure function of t: window.seek(t). The calls are drawn by engine.js from the
+     real Twilio recordings (build/timeline.js, written by tools/cut.mjs); the scenes are below. -->
 <style>
   @import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;600&display=swap");
-  :root { --paper:#FBF6EC; --ink:#2A2118; --ink2:#5B5043; --dusk:#22314D; --dusk2:#33466B; --amber:#F29E38; --amber2:#FFD27A; --ok:#2F7D4F; --okbg:#E5F3E9; --warn:#A8650A; --warnbg:#FCEFD6; --bad:#B3261E; --badbg:#FBE3E0; }
+  :root { --agent:#FFD27A; --caller:#9CC7FF; --family:#9BE3B4; --paper:#FBF6EC; --ink:#2A2118; --ink2:#5B5043; --dusk:#22314D; --dusk2:#33466B; --amber:#F29E38; --amber2:#FFD27A; --ok:#2F7D4F; --okbg:#E5F3E9; --warn:#A8650A; --warnbg:#FCEFD6; --bad:#B3261E; --badbg:#FBE3E0; }
   html, body { margin:0; width:1920px; height:1080px; overflow:hidden; background:var(--dusk); color:#fff; font-family:Inter, system-ui, sans-serif; }
   .scene { position:absolute; inset:0; opacity:0; }
   .serif { font-family:Fraunces, Georgia, serif; font-weight:500; }
@@ -40,9 +41,31 @@
   .end .num { position:absolute; left:160px; top:520px; font-size:110px; color:var(--amber2); font-family:Fraunces, Georgia, serif; }
   .end p { position:absolute; left:164px; top:680px; margin:0; font-size:38px; color:#E8DDC8; }
   .end .repo { top:760px; font-size:30px; }
-  /* Caption bar over live-call footage (transparent PNG from render.mjs). */
-  .cap { position:absolute; left:120px; right:120px; bottom:70px; padding:22px 30px; border-radius:18px; background:rgba(22,32,52,.86); font-size:40px; line-height:1.3; color:#fff; }
-  .cap b { color:var(--amber2); font-weight:600; }
+
+  /* ---- the live call card (engine.js) ---- */
+  .call { background:radial-gradient(1500px 800px at 80% -10%, #3B5079 0%, var(--dusk) 62%); color:#fff; }
+  .cl-head { position:absolute; left:120px; top:70px; display:flex; gap:22px; align-items:center; font-size:28px; color:#D9CDB6; }
+  .cl-live { display:flex; align-items:center; gap:12px; padding:8px 20px; border-radius:999px; background:rgba(242,84,91,.18); color:#FF9A9F; font-weight:600; }
+  .cl-live i { width:14px; height:14px; border-radius:50%; background:#f2545b; box-shadow:0 0 0 6px rgba(242,84,91,.25); }
+  .cl-cap { position:absolute; left:120px; top:140px; width:1680px; margin:0; font:500 62px/1.12 Fraunces, Georgia, serif; }
+  .cl-phone { position:absolute; left:120px; top:330px; width:760px; height:600px; border-radius:36px; background:rgba(24,35,58,.92); border:2px solid #4A5F88; box-shadow:0 40px 90px -50px #000; }
+  .cl-num { position:absolute; left:48px; top:40px; font:500 50px Fraunces, Georgia, serif; }
+  .cl-time { position:absolute; right:48px; top:52px; font-size:34px; color:#D9CDB6; font-variant-numeric:tabular-nums; }
+  #cl-wave { position:absolute; left:30px; top:160px; width:700px; height:260px; }
+  .cl-lanes { position:absolute; left:48px; bottom:110px; display:flex; gap:34px; font-size:26px; color:#D9CDB6; }
+  .cl-k::before { content:""; display:inline-block; width:16px; height:16px; border-radius:4px; margin-right:10px; vertical-align:-1px; }
+  .cl-k-agent::before { background:var(--agent); } .cl-k-caller::before { background:var(--caller); }
+  .cl-event { position:absolute; left:48px; right:48px; bottom:30px; height:62px; border-radius:16px; background:rgba(155,227,180,.16); color:var(--family); font-size:28px; display:flex; align-items:center; padding:0 22px; opacity:0; }
+  .cl-script { position:absolute; left:960px; top:330px; width:840px; height:600px; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; }
+  .ln { margin:0 0 26px; font-size:38px; line-height:1.36; }
+  .ln b { display:block; font-size:24px; font-weight:600; margin-bottom:4px; }
+  .ln-agent b { color:var(--agent); } .ln-caller b { color:var(--caller); } .ln-family b { color:var(--family); }
+  .w-next { opacity:.22; } .w-now { color:#fff; } .w-said { color:#F3EBDD; }
+  .cl-note { position:absolute; left:960px; top:250px; width:840px; font-size:26px; line-height:1.35; color:#C9D3E6; font-style:italic; opacity:0; }
+  .cl-chip { position:absolute; left:120px; top:960px; font-size:27px; color:var(--amber2); opacity:0; }
+  .cl-chip code { font-family:ui-monospace, Menlo, monospace; font-size:25px; background:rgba(255,210,122,.12); padding:2px 10px; border-radius:8px; }
+  .cl-real { position:absolute; right:120px; top:1010px; font-size:20px; color:#9AA6BF; }
+  .light .sample { position:absolute; left:160px; top:1000px; font-size:22px; color:#8A7E6E; }
 </style>
 </head>
 <body>
@@ -54,7 +77,7 @@
 <section class="scene title" id="s-title">
   <div class="tag">Twilio Voice AI Hackathon · Track 1: The Voice AI Agent</div>
   <h1 class="serif">Porchlight</h1>
-  <p>A warm daily check-in call for parents who live alone, in English, Hindi or Spanish. If something's wrong, June rings the family and puts them on the line.</p>
+  <p>A warm daily check-in call for parents who live alone. If something's wrong, June rings the family and puts them on the line, right then.</p>
 </section>
 
 <section class="scene light arch" id="s-arch">
@@ -80,7 +103,7 @@
 </section>
 
 <section class="scene light mem" id="s-mem">
-  <h2 class="serif">What Asha sees</h2>
+  <h2 class="serif">What Asha sees, seconds after the call</h2>
   <div class="sum" id="m1" style="left:160px;top:240px">
     <h3>In good spirits, but slept badly</h3>
     <div class="r"><b>Meals</b><span class="pill p-ok">OK</span><span>Toast and tea</span></div>
@@ -90,6 +113,7 @@
   </div>
   <div class="phone" id="m2" style="left:1040px;top:300px;width:720px"><div class="who">Tomorrow, June opens with</div>"Hello Prakash, it's June again. <b>How did the roses look after your work on them?</b>"</div>
   <div class="wl" id="m3" style="left:1040px;top:600px;width:720px;color:#8A7E6E">Memories are kept only if the parent actually said them.</div>
+  <div class="sample" id="m4">Sample data</div>
 </section>
 
 <section class="scene light stats" id="s-stats">
@@ -106,60 +130,61 @@
   <p class="repo">github.com/lcbasu/porchlight · MIT</p>
 </section>
 
-<section class="scene" id="s-caption"><div class="cap" id="cap"></div></section>
-
+<script>
+  window.CALL_NAMES = { agent: "June", caller: "Prakash (parent)", family: "Asha (family)" };
+  window.CALL_NUMBER = "+1 814 551 1006";
+  window.EVENT_HTML = {
+    redflag: "Red flag: a fall. Marked urgent on the family page, mid-call",
+    bridge: "Asha's phone rings: she presses 1 to join",
+    joined: "Asha joined: parent and family on one line",
+  };
+</script>
+<script src="build/timeline.js"></script>
+<script src="build/summary.js" onerror="void 0"></script>
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
   const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
   const ease = (x) => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
   const show = (el, p, dy = 24) => { el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * dy}px)`; };
-
-  const ORDER = ["title", "arch", "care", "mem", "stats", "end"];
-  const LEN = { title: 4.5, arch: 12, care: 10, mem: 9, stats: 8, end: 6 };
-  const T = {}; let acc = 0;
-  for (const id of ORDER) { T[id] = { start: acc, len: LEN[id] }; acc += LEN[id]; }
-  window.TIMELINE = { order: ORDER, T, total: acc };
-  window.CAPTIONS = [];
-
   function wire(el, x1, y1, x2, y2, p) {
     const len = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1);
     el.style.left = x1 + "px"; el.style.top = y1 + "px"; el.style.width = len * clamp(p) + "px";
     el.style.transform = `rotate(${ang}rad)`; el.style.opacity = p > 0 ? 1 : 0;
   }
-
-  window.seek = function (t, only) {
-    const cur = only || ORDER.find((id) => t >= T[id].start && t < T[id].start + T[id].len) || "end";
-    const lit = cur === "title" || cur === "end" ? 1 : 0;
-    for (const id of ["lamp", "glow", "porch"]) $(id).style.opacity = lit;
-    $("glow").style.transform = `scale(${1 + 0.04 * Math.sin(t * 2.1)})`;
-    for (const id of ORDER) {
-      const s = T[id], el = $("s-" + id);
-      const u = only ? (only === id ? t : -1) : t - s.start;
-      const on = u >= 0 && u <= s.len;
-      el.style.opacity = on ? clamp(Math.min(u / 0.5, (s.len - u) / 0.5)) : 0;
-      if (!on) continue;
-      if (id === "title") { show(el.querySelector("h1"), ease(u / 1.2)); show(el.querySelector("p"), ease((u - 0.6) / 1.2)); }
-      if (id === "arch") {
-        ["b1", "b2", "b3", "b4", "b5", "b6", "b7"].forEach((b, i) => show($(b), ease((u - 0.4 - i * 0.8) / 0.8)));
-        const W = [[464, 340, 520, 340], [874, 340, 930, 340], [1085, 420, 1085, 560], [930, 640, 874, 640], [520, 640, 464, 640], [675, 718, 675, 850]];
-        W.forEach((w, i) => wire($("w" + (i + 1)), ...w, (u - 1.2 - i * 0.9) / 0.8));
-        show($("l1"), ease((u - 7) / 1));
-      }
-      if (id === "care") ["c1", "c2", "c3", "c4", "c5"].forEach((c, i) => show($(c), ease((u - 0.3 - i * 1.3) / 0.9)));
-      if (id === "mem") { show($("m1"), ease((u - 0.3) / 1)); show($("m2"), ease((u - 2.6) / 1)); show($("m3"), ease((u - 4.6) / 1)); }
-      if (id === "stats") ["k1", "k2", "k3"].forEach((k, i) => show($(k), ease((u - 0.4 - i * 1.2) / 1)));
-    }
-    const cap = $("s-caption");
-    if (only === "caption") {
-      const c = window.CAPTIONS.find((c) => t >= c.from && t < c.to);
-      cap.style.opacity = c ? 1 : 0; $("cap").innerHTML = c ? c.html : "";
-      for (const id of ["dusk", "glow", "lamp", "porch"]) $(id).style.display = "none";
-      document.body.style.background = "transparent"; document.documentElement.style.background = "transparent";
-    } else cap.style.opacity = 0;
+  // The family page from the real call's summary (build/summary.js, from D1), else the sample.
+  const S = window.SUMMARY;
+  if (S) {
+    const esc = (x) => String(x ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+    const pill = (st) => st === "ok" ? '<span class="pill p-ok">OK</span>' : st === "concern" ? '<span class="pill p-c">Concern</span>' : '<span class="pill" style="background:#EEE">Not discussed</span>';
+    const rows = ["meals", "medicines", "sleep", "mood", "plans"].filter((k) => S.items && S.items[k]).slice(0, 4)
+      .map((k) => `<div class="r"><b>${k[0].toUpperCase() + k.slice(1)}</b>${pill(S.items[k].status)}<span>${esc(S.items[k].note)}</span></div>`).join("");
+    const flags = (S.flags || []).map((f) => `<div class="r"><b>Flag</b><span class="pill p-u">Urgent</span><span>${esc(f.detail)}</span></div>`).join("");
+    $("m1").innerHTML = `<h3>${S.urgent ? "Urgent: please check on them today." : esc(S.headline)}</h3>${rows}${flags}`;
+    $("m2").innerHTML = S.message ? `<div class="who">Message for Asha</div>“${esc(S.message)}”` : `<div class="who">Tomorrow, June opens with</div>“${esc(S.opener || "")}”`;
+    $("m4").textContent = "From the recorded call's real summary";
+  }
+  window.BACKDROP = (t) => {
+    const b = (window.FILM.beats.find((x) => t >= x.start && t < x.start + x.len) || {});
+    const lit = b.id === "title" || b.id === "end" ? 1 : 0;
+    for (const id of ["glow", "lamp"]) $(id).style.opacity = lit;
+    $("glow").style.transform = `scale(${1 + 0.04 * Math.sin(t * 1.3)})`;
   };
-  window.seek(0);
+  window.SCENES = {
+    title: (u, l, el) => { show(el.querySelector("h1"), ease(u / 1.1)); show(el.querySelector("p"), ease((u - 0.5) / 1.1)); },
+    arch: (u) => {
+      ["b1", "b2", "b3", "b4", "b5", "b6", "b7"].forEach((b, i) => show($(b), ease((u - 0.3 - i * 0.6) / 0.7)));
+      const W = [[464, 340, 520, 340], [874, 340, 930, 340], [1085, 420, 1085, 560], [930, 640, 874, 640], [520, 640, 464, 640], [675, 718, 675, 850]];
+      W.forEach((w, i) => wire($("w" + (i + 1)), ...w, (u - 1 - i * 0.7) / 0.7));
+      show($("l1"), ease((u - 5.8) / 0.8));
+    },
+    care: (u) => ["c1", "c2", "c3", "c4", "c5"].forEach((c, i) => show($(c), ease((u - 0.3 - i * 1.1) / 0.8))),
+    mem: (u) => { show($("m1"), ease((u - 0.3) / 0.9)); show($("m2"), ease((u - 2.2) / 0.9)); show($("m3"), ease((u - 4) / 0.9)); show($("m4"), ease((u - 1) / 0.9)); },
+    stats: (u) => ["k1", "k2", "k3"].forEach((k, i) => show($(k), ease((u - 0.3 - i * 1) / 0.9))),
+    end: (u, l, el) => { show(el.querySelector("h1"), ease(u / 1)); show(el.querySelector(".num"), ease((u - 0.5) / 1)); },
+  };
 })();
 </script>
+<script src="engine.js"></script>
 </body>
 </html>
